@@ -54,5 +54,31 @@ public class OutfitsController : ControllerBase
         await _context.SaveChangesAsync();
         return NoContent();
     }
+
+    [HttpGet("with-brand")]
+    public async Task<ActionResult<IEnumerable<Outfit>>> GetOutfitsWithBrand()
+    {
+        return await _context.Outfits
+            .Include(o => o.Brand)
+            .ToListAsync();
+    }
+
+    [HttpGet("by-brand/{brandId}")]
+    public async Task<ActionResult<IEnumerable<Outfit>>> GetByBrand(int brandId)
+    {
+        return await _context.Outfits
+            .Where(o => o.BrandId == brandId)
+            .Include(o => o.Brand)
+            .ToListAsync();
+    }
+
+    [HttpGet("count-by-brand")]
+    public async Task<ActionResult<IEnumerable<object>>> CountByBrand()
+    {
+        return await _context.Outfits
+            .GroupBy(o => o.Brand.Name)
+            .Select(g => new { BrandName = g.Key, Count = g.Count() })
+            .ToListAsync();
+    }
 }
 
