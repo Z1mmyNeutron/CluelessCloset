@@ -3,14 +3,11 @@
 <head>
 <meta charset="UTF-8">
 <title>Outfit Tracker</title>
-<style>
-  body { font-family: sans-serif; max-width: 700px; margin: 2rem auto; }
-  form { display: grid; gap: 0.5rem; margin-bottom: 2rem; }
-  input, select { padding: 0.4rem; }
-  .outfit { border: 1px solid #ccc; padding: 0.75rem; margin-bottom: 0.5rem; border-radius: 4px; }
-  .outfit button { margin-top: 0.5rem; }
-  #error { color: red; }
-</style>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Quicksand:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.const.css">
+<link rel="stylesheet" href="styles.css">
 </head>
 <body>
 
@@ -18,22 +15,34 @@
 
 <div id="error"></div>
 
-<h2>Add Outfit</h2>
-<form id="outfit-form">
-  <input type="text" id="name" placeholder="Outfit name" required>
-  <input type="text" id="top" placeholder="Top" required>
-  <input type="text" id="bottom" placeholder="Bottom" required>
-  <input type="text" id="shoes" placeholder="Shoes" required>
-  <input type="text" id="accessories" placeholder="Accessories">
-  <input type="date" id="dateWorn" required>
-  <select id="brandId" required>
-    <option value="">Select brand...</option>
-  </select>
-  <button type="submit">Add Outfit</button>
-</form>
+<div class="panel">
+  <h2>Add Outfit</h2>
+  <form id="outfit-form">
+    <input type="text" id="name" placeholder="Outfit name" required>
+    <input type="text" id="top" placeholder="Top" required>
+    <input type="text" id="bottom" placeholder="Bottom" required>
+    <input type="text" id="shoes" placeholder="Shoes" required>
+    <input type="text" id="accessories" placeholder="Accessories">
+    <input type="date" id="dateWorn" required>
+    <select id="brandId" required>
+      <option value="">Select brand...</option>
+    </select>
+    <button type="submit">Add Outfit</button>
+  </form>
+</div>
 
-<h2>Outfits</h2>
-<div id="outfit-list">Loading...</div>
+<div class="panel">
+  <h2>Outfits</h2>
+  <div id="outfit-list">Loading...</div>
+</div>
+
+<div class="panel">
+  <h2>Add Brand</h2>
+  <form id="brand-form">
+    <input type="text" id="brand-name" placeholder="Brand name" required>
+    <button type="submit">Add Brand</button>
+  </form>
+</div>
 
 <script>
   const API_BASE = "http://localhost:5014/api";
@@ -124,6 +133,35 @@
 
       e.target.reset();
       await loadOutfits();
+    } catch (err) {
+      showError(err.message);
+    }
+  });
+
+  // Handle brand form submission -> POST new brand
+  document.getElementById("brand-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    clearError();
+
+    const newBrand = {
+      name: document.getElementById("brand-name").value
+    };
+
+    try {
+      const response = await fetch(`${API_BASE}/Brands`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(newBrand)
+      });
+
+      if (!response.ok) {
+        const errorBody = await response.json();
+        throw new Error(`Failed to add brand: ${JSON.stringify(errorBody)}`);
+      }
+
+      e.target.reset();
+      document.getElementById("brandId").innerHTML = '<option value="">Select brand...</option>';
+      await loadBrands();
     } catch (err) {
       showError(err.message);
     }

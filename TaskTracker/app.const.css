@@ -1,0 +1,66 @@
+/* ==========================================================================
+   app.const.css
+   Design tokens for the Outfit Tracker "luxury cute" theme.
+   Every value the stylesheet needs lives here as a CSS custom property —
+   styles.css only ever reads these, never hardcodes a color/size itself.
+   ========================================================================== */
+
+:root {
+  /* ---- Color: surfaces ---- */
+  --color-bg-start: #fdf6f0;
+  --color-bg-end: #f7e8e9;
+  --color-surface: #ffffff;
+  --color-surface-alt: #fffaf7;
+
+  /* ---- Color: brand palette (blush rose + antique gold) ---- */
+  --color-primary: #d8a7b1;
+  --color-primary-dark: #c48a96;
+  --color-primary-light: #f1d6dc;
+  --color-accent: #c9a227;
+  --color-accent-light: #e8d8a6;
+  --color-accent-soft: #f4e9c9;
+
+  /* ---- Color: text ---- */
+  --color-text: #4a3b3b;
+  --color-text-soft: #8a7472;
+  --color-text-inverse: #fff8f3;
+
+  /* ---- Color: state ---- */
+  --color-border: #f1d6dc;
+  --color-error: #c1666b;
+  --color-error-bg: #fbeaea;
+
+  /* ---- Typography ---- */
+  --font-heading: "Playfair Display", Georgia, serif;
+  --font-body: "Quicksand", "Poppins", sans-serif;
+  --fs-h1: 2.75rem;
+  --fs-h2: 1.4rem;
+  --fs-body: 1rem;
+  --fs-small: 0.85rem;
+  --ls-heading: 0.03em;
+
+  /* ---- Spacing scale ---- */
+  --space-xs: 0.5rem;
+  --space-sm: 0.75rem;
+  --space-md: 1.25rem;
+  --space-lg: 2rem;
+  --space-xl: 3rem;
+
+  /* ---- Radius scale ---- */
+  --radius-sm: 10px;
+  --radius-md: 18px;
+  --radius-lg: 28px;
+  --radius-pill: 999px;
+
+  /* ---- Shadows ---- */
+  --shadow-soft: 0 8px 24px rgba(216, 167, 177, 0.25);
+  --shadow-card: 0 4px 16px rgba(74, 59, 59, 0.08);
+  --shadow-hover: 0 12px 28px rgba(201, 162, 39, 0.28);
+
+  /* ---- Motion ---- */
+  --transition-fast: 0.2s ease;
+  --transition-base: 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+
+  /* ---- Layout ---- */
+  --max-width: 720px;
+}
