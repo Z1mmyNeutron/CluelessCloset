@@ -12,11 +12,60 @@ body {
   font-family: var(--font-body);
   font-size: var(--fs-body);
   color: var(--color-text);
+  margin: 0;
+  background: linear-gradient(180deg, var(--color-bg-start) 0%, var(--color-bg-end) 100%);
+  min-height: 100vh;
+}
+
+/* ---- navbar ---- */
+.navbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-md) var(--space-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+
+.navbar-brand {
+  font-family: var(--font-heading);
+  font-size: 1.3rem;
+  letter-spacing: var(--ls-heading);
+  color: var(--color-primary-dark);
+}
+
+.navbar-links {
+  display: flex;
+  gap: var(--space-lg);
+}
+
+.navbar-links a {
+  font-family: var(--font-body);
+  font-weight: 600;
+  color: var(--color-text-soft);
+  text-decoration: none;
+  padding-bottom: 2px;
+  border-bottom: 2px solid transparent;
+  transition: var(--transition-fast);
+}
+
+.navbar-links a:hover {
+  color: var(--color-primary-dark);
+}
+
+.navbar-links a.active {
+  color: var(--color-accent);
+  border-bottom-color: var(--color-accent);
+}
+
+/* ---- page content ---- */
+.app-content {
   max-width: var(--max-width);
   margin: 0 auto;
   padding: var(--space-xl) var(--space-md) var(--space-xl);
-  background: linear-gradient(180deg, var(--color-bg-start) 0%, var(--color-bg-end) 100%);
-  min-height: 100vh;
 }
 
 h1 {
@@ -206,4 +255,22 @@ button:active {
   text-align: center;
   color: var(--color-text-soft);
   font-style: italic;
+}
+
+/* ---- brand list ---- */
+#brand-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-xs);
+}
+
+#brand-list li {
+  background: var(--color-surface-alt);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  padding: var(--space-xs) var(--space-md);
+  font-weight: 600;
+  color: var(--color-primary-dark);
 }

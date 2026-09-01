@@ -1,0 +1,177 @@
+@page "/"
+@rendermode InteractiveServer
+@inject IHttpClientFactory HttpClientFactory
+@inject NavigationManager Navigation
+
+<h1>Outfit Tracker</h1>
+
+@if (!string.IsNullOrEmpty(ErrorMessage))
+{
+    <div id="error">@ErrorMessage</div>
+}
+
+<div class="panel">
+    <h2>Add Outfit</h2>
+    <EditForm Model="NewOutfit" OnValidSubmit="HandleAddOutfit" FormName="outfit-form">
+        <InputText @bind-Value="NewOutfit.Name" placeholder="Outfit name" />
+        <InputText @bind-Value="NewOutfit.Top" placeholder="Top" />
+        <InputText @bind-Value="NewOutfit.Bottom" placeholder="Bottom" />
+        <InputText @bind-Value="NewOutfit.Shoes" placeholder="Shoes" />
+        <InputText @bind-Value="NewOutfit.Accessories" placeholder="Accessories" />
+        <InputDate @bind-Value="NewOutfit.DateWorn" />
+        <InputSelect @bind-Value="SelectedBrandId">
+            <option value="0">Select brand...</option>
+            @foreach (var brand in BrandOptions)
+            {
+                <option value="@brand.Id">@brand.Name</option>
+            }
+        </InputSelect>
+        <InputFile OnChange="OnPhotoSelected" accept=".jpg,.jpeg,.png,.webp" />
+        <button type="submit">Add Outfit</button>
+    </EditForm>
+</div>
+
+<div class="panel">
+    <h2>Outfits</h2>
+    @if (OutfitList is null)
+    {
+        <p>Loading...</p>
+    }
+    else if (OutfitList.Count == 0)
+    {
+        <p>No outfits yet.</p>
+    }
+    else
+    {
+        <div id="outfit-list">
+            @foreach (var outfit in OutfitList)
+            {
+                <div class="outfit">
+                    <strong>@outfit.Name</strong> (@(outfit.Brand?.Name ?? "no brand"))<br />
+                    Top: @outfit.Top | Bottom: @outfit.Bottom | Shoes: @outfit.Shoes<br />
+                    Accessories: @(string.IsNullOrEmpty(outfit.Accessories) ? "none" : outfit.Accessories)<br />
+                    Worn: @outfit.DateWorn.ToString("yyyy-MM-dd")
+                    @if (!string.IsNullOrEmpty(outfit.PhotoUrl))
+                    {
+                        <br /><img src="@outfit.PhotoUrl" alt="@outfit.Name" />
+                    }
+                    <br />
+                    <button @onclick="() => DeleteOutfit(outfit.Id)">Delete</button>
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private HttpClient Http = default!;
+    private List<Outfit>? OutfitList;
+    private List<Brand> BrandOptions = new();
+    private Outfit NewOutfit = new() { DateWorn = DateTime.Today };
+    private int SelectedBrandId;
+    private IBrowserFile? SelectedPhoto;
+    private string? ErrorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Http = HttpClientFactory.CreateClient();
+        Http.BaseAddress = new Uri(Navigation.BaseUri);
+        await LoadBrands();
+        await LoadOutfits();
+    }
+
+    private async Task LoadBrands()
+    {
+        try
+        {
+            BrandOptions = await Http.GetFromJsonAsync<List<Brand>>("api/Brands") ?? new();
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+        }
+    }
+
+    private async Task LoadOutfits()
+    {
+        try
+        {
+            OutfitList = await Http.GetFromJsonAsync<List<Outfit>>("api/Outfits/with-brand");
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+            OutfitList = new();
+        }
+    }
+
+    private void OnPhotoSelected(InputFileChangeEventArgs e)
+    {
+        SelectedPhoto = e.File;
+    }
+
+    private async Task HandleAddOutfit()
+    {
+        ErrorMessage = null;
+
+        if (SelectedBrandId == 0)
+        {
+            ErrorMessage = "Please select a brand.";
+            return;
+        }
+
+        try
+        {
+            NewOutfit.BrandId = SelectedBrandId;
+            var response = await Http.PostAsJsonAsync("api/Outfits", NewOutfit);
+            if (!response.IsSuccessStatusCode)
+            {
+                throw new Exception($"Failed to add outfit: {response.StatusCode}");
+            }
+
+            var created = await response.Content.ReadFromJsonAsync<Outfit>();
+
+            if (SelectedPhoto is not null && created is not null)
+            {
+                using var content = new MultipartFormDataContent();
+                using var stream = SelectedPhoto.OpenReadStream(maxAllowedSize: 10 * 1024 * 1024);
+                var fileContent = new StreamContent(stream);
+                fileContent.Headers.ContentType = new MediaTypeHeaderValue(SelectedPhoto.ContentType);
+                content.Add(fileContent, "file", SelectedPhoto.Name);
+
+                var photoResponse = await Http.PostAsync($"api/Outfits/{created.Id}/photo", content);
+                if (!photoResponse.IsSuccessStatusCode)
+                {
+                    throw new Exception("Photo upload failed.");
+                }
+            }
+
+            NewOutfit = new Outfit { DateWorn = DateTime.Today };
+            SelectedBrandId = 0;
+            SelectedPhoto = null;
+            await LoadOutfits();
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+        }
+    }
+
+    private async Task DeleteOutfit(int id)
+    {
+        ErrorMessage = null;
+        try
+        {
+            var response = await Http.DeleteAsync($"api/Outfits/{id}");
+            if (!response.IsSuccessStatusCode)
+            {
+                throw new Exception($"Failed to delete outfit: {response.StatusCode}");
+            }
+            await LoadOutfits();
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+        }
+    }
+}

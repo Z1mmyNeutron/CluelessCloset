@@ -151,3 +151,9 @@
 /Users/christinazimmer/Desktop/dev/prepNJ/TaskTracker/bin/Debug/net10.0/Swashbuckle.AspNetCore.SwaggerUI.dll
 /Users/christinazimmer/Desktop/dev/prepNJ/TaskTracker/obj/Debug/net10.0/TaskTracker.sourcelink.json
 /Users/christinazimmer/Desktop/dev/prepNJ/TaskTracker/bin/Debug/net10.0/TaskTracker.staticwebassets.runtime.json
+/Users/christinazimmer/Desktop/dev/prepNJ/TaskTracker/obj/Debug/net10.0/EmbeddedAttribute.cs
+/Users/christinazimmer/Desktop/dev/prepNJ/TaskTracker/obj/Debug/net10.0/ValidatableTypeAttribute.cs
+/Users/christinazimmer/Desktop/dev/prepNJ/TaskTracker/obj/Debug/net10.0/compressed/1tzbd150y4-{0}-yvqtafiaki-yvqtafiaki.gz
+/Users/christinazimmer/Desktop/dev/prepNJ/TaskTracker/obj/Debug/net10.0/compressed/8xzx2zknpl-{0}-sqhznebj7q-sqhznebj7q.gz
+/Users/christinazimmer/Desktop/dev/prepNJ/TaskTracker/obj/Debug/net10.0/compressed/z4f7m0nq1o-{0}-wyu7y4jcvb-wyu7y4jcvb.gz
+/Users/christinazimmer/Desktop/dev/prepNJ/TaskTracker/obj/Debug/net10.0/compressed/embkuntc2a-{0}-wfr2hj6447-wfr2hj6447.gz

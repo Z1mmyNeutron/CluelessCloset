@@ -1,0 +1,87 @@
+@page "/brands"
+@rendermode InteractiveServer
+@inject IHttpClientFactory HttpClientFactory
+@inject NavigationManager Navigation
+
+<h1>Brands</h1>
+
+@if (!string.IsNullOrEmpty(ErrorMessage))
+{
+    <div id="error">@ErrorMessage</div>
+}
+
+<div class="panel">
+    <h2>Add Brand</h2>
+    <EditForm Model="NewBrand" OnValidSubmit="HandleAddBrand" FormName="brand-form">
+        <InputText @bind-Value="NewBrand.Name" placeholder="Brand name" />
+        <button type="submit">Add Brand</button>
+    </EditForm>
+</div>
+
+<div class="panel">
+    <h2>Existing Brands</h2>
+    @if (BrandList is null)
+    {
+        <p>Loading...</p>
+    }
+    else if (BrandList.Count == 0)
+    {
+        <p>No brands yet.</p>
+    }
+    else
+    {
+        <ul id="brand-list">
+            @foreach (var brand in BrandList)
+            {
+                <li>@brand.Name</li>
+            }
+        </ul>
+    }
+</div>
+
+@code {
+    private HttpClient Http = default!;
+    private List<Brand>? BrandList;
+    private Brand NewBrand = new();
+    private string? ErrorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Http = HttpClientFactory.CreateClient();
+        Http.BaseAddress = new Uri(Navigation.BaseUri);
+        await LoadBrands();
+    }
+
+    private async Task LoadBrands()
+    {
+        try
+        {
+            BrandList = await Http.GetFromJsonAsync<List<Brand>>("api/Brands") ?? new();
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+            BrandList = new();
+        }
+    }
+
+    private async Task HandleAddBrand()
+    {
+        ErrorMessage = null;
+        try
+        {
+            var response = await Http.PostAsJsonAsync("api/Brands", NewBrand);
+            if (!response.IsSuccessStatusCode)
+            {
+                throw new Exception($"Failed to add brand: {response.StatusCode}");
+            }
+
+            NewBrand = new Brand();
+            await LoadBrands();
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = ex.Message;
+        }
+    }
+}
