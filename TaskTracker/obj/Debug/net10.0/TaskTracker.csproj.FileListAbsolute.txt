@@ -150,3 +150,4 @@
 /Users/christinazimmer/Desktop/dev/prepNJ/TaskTracker/bin/Debug/net10.0/Swashbuckle.AspNetCore.SwaggerGen.dll
 /Users/christinazimmer/Desktop/dev/prepNJ/TaskTracker/bin/Debug/net10.0/Swashbuckle.AspNetCore.SwaggerUI.dll
 /Users/christinazimmer/Desktop/dev/prepNJ/TaskTracker/obj/Debug/net10.0/TaskTracker.sourcelink.json
+/Users/christinazimmer/Desktop/dev/prepNJ/TaskTracker/bin/Debug/net10.0/TaskTracker.staticwebassets.runtime.json

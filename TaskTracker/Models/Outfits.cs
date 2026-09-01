@@ -9,4 +9,6 @@ public class Outfit
     public DateTime DateWorn { get; set; }
     public int BrandId { get; set; }
     public Brand? Brand { get; set; }
+
+    public string? PhotoUrl {get; set;}
 }

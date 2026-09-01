@@ -82,5 +82,32 @@ public class OutfitsController : ControllerBase
             .Select(g => new { BrandName = g.Key, Count = g.Count() })
             .ToListAsync();
     }
+
+    [HttpPost("{id}/photo")]
+    public async Task<IActionResult> UploadPhoto(int id, IFormFile file)
+    {
+        var outfit = await _context.Outfits.FindAsync(id);
+        if(outfit == null) return NotFound();
+        if(file == null || file.Length == 0){
+            return BadRequest("No file uploaded");
+
+        }
+        var allowedExtensions = new[]{".jpg", ".jpeg", ".png", ".webp", ".avif"};
+        var extension = Path.GetExtension(file.FileName).ToLowerInvariant();
+        if(!allowedExtensions.Contains(extension))return BadRequest("Only .jpg, .jpeg, .png, .webp, avif");
+        var uploadsFolder = Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "uploads");
+        Directory.CreateDirectory(uploadsFolder);
+        var fileName = $"{Guid.NewGuid()}{extension}";
+        var filePath = Path.Combine(uploadsFolder, fileName);
+        using(var stream = new FileStream(filePath, FileMode.Create))
+        {
+            await file.CopyToAsync(stream);
+        }
+        outfit.PhotoUrl = $"/uploads/{fileName}";
+        await _context.SaveChangesAsync();
+        return Ok(new {photoUrl = outfit.PhotoUrl});
+
+    }
+    
 }
 

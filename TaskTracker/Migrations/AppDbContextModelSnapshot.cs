@@ -55,6 +55,9 @@ namespace TaskTracker.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("PhotoUrl")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("Shoes")
                         .IsRequired()
                         .HasColumnType("TEXT");

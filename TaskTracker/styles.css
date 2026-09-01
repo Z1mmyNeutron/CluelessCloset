@@ -100,6 +100,31 @@ select:focus {
   box-shadow: 0 0 0 3px var(--color-accent-soft);
 }
 
+/* ---- file input (photo upload) ---- */
+input[type="file"] {
+  border-radius: var(--radius-sm);
+  padding: var(--space-xs) var(--space-sm);
+  font-size: var(--fs-small);
+  color: var(--color-text-soft);
+}
+
+input[type="file"]::file-selector-button {
+  font-family: var(--font-body);
+  font-size: var(--fs-small);
+  color: var(--color-text-inverse);
+  background: var(--color-primary);
+  border: none;
+  border-radius: var(--radius-pill);
+  padding: 0.4rem var(--space-md);
+  margin-right: var(--space-sm);
+  cursor: pointer;
+  transition: var(--transition-fast);
+}
+
+input[type="file"]::file-selector-button:hover {
+  background: var(--color-primary-dark);
+}
+
 button {
   font-family: var(--font-heading);
   font-size: var(--fs-body);
@@ -148,6 +173,17 @@ button:active {
   font-family: var(--font-heading);
   font-size: 1.1rem;
   color: var(--color-primary-dark);
+}
+
+.outfit img {
+  width: 100%;
+  max-width: 220px;
+  height: 220px;
+  object-fit: cover;
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-card);
+  margin-bottom: var(--space-sm);
+  display: block;
 }
 
 .outfit button {

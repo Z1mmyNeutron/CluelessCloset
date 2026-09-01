@@ -27,6 +27,7 @@
     <select id="brandId" required>
       <option value="">Select brand...</option>
     </select>
+    <input type="file" id="photo" accept=".jpg,.jpeg,.png,.webp">
     <button type="submit">Add Outfit</button>
   </form>
 </div>
@@ -89,6 +90,7 @@
 
       list.innerHTML = outfits.map(outfit => `
         <div class="outfit" data-id="${outfit.id}">
+          ${outfit.photoUrl ? `<img src="http://localhost:5014${outfit.photoUrl}" alt="${outfit.name}">` : ""}
           <strong>${outfit.name}</strong>
           (${outfit.brand ? outfit.brand.name : "no brand"})<br>
           Top: ${outfit.top} | Bottom: ${outfit.bottom} | Shoes: ${outfit.shoes}<br>
@@ -104,7 +106,21 @@
     }
   }
 
-  // Handle form submission -> POST new outfit
+  // Upload a photo for an existing outfit id
+  async function uploadPhoto(outfitId, file) {
+    const formData = new FormData();
+    formData.append("file", file);
+    const response = await fetch(`${API_BASE}/Outfits/${outfitId}/photo`, {
+      method: "POST",
+      body: formData
+      // no Content-Type header -- browser sets the multipart boundary automatically
+    });
+
+    if (!response.ok) throw new Error(`Photo upload failed: ${response.status}`);
+    return await response.json();
+  }
+
+  // Handle form submission -> POST new outfit, then optionally upload its photo
   document.getElementById("outfit-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     clearError();
@@ -129,6 +145,14 @@
       if (!response.ok) {
         const errorBody = await response.json();
         throw new Error(`Failed to add outfit: ${JSON.stringify(errorBody)}`);
+      }
+
+      const createdOutfit = await response.json();
+
+      // If a photo was selected, upload it against the new outfit's id
+      const photoInput = document.getElementById("photo");
+      if (photoInput.files.length > 0) {
+        await uploadPhoto(createdOutfit.id, photoInput.files[0]);
       }
 
       e.target.reset();
