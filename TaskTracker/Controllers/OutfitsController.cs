@@ -13,9 +13,11 @@ public class OutfitsController : ControllerBase
     }
      // GET: api/outfits
     [HttpGet]
-    public async Task<ActionResult<IEnumerable<Outfit>>> GetOutfits()
+
+    public  async Task<ActionResult<IEnumerable<Outfit>>> GetOutfits()
     {
-        return await _context.Outfits.ToListAsync();
+
+          return await _context.Outfits.ToListAsync();
     }
 
     //Get: api/Outfits/5
