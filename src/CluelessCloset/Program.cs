@@ -24,8 +24,27 @@ builder.Services.AddCors(options =>
 });
 
 // ---- Database -----------------------------------------------------------------
-builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseSqlite(builder.Configuration.GetConnectionString("DefaultConnection")));
+// MySQL. appsettings.json holds the connection string WITHOUT the password; the full
+// string (with password) comes from .NET user-secrets on your machine, so it never
+// gets committed. See README "Database setup".
+var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
+if (string.IsNullOrWhiteSpace(connectionString) ||
+    !connectionString.Contains("Password=", StringComparison.OrdinalIgnoreCase))
+{
+    throw new InvalidOperationException(
+        "The MySQL connection string has no password. Set it once with:\n" +
+        "  dotnet user-secrets set \"ConnectionStrings:DefaultConnection\" " +
+        "\"Server=localhost;Port=3306;Database=clueless_closet;User=closet_app;Password=<your password>;CharSet=utf8mb4;\" " +
+        "--project src/CluelessCloset\n" +
+        "See README.md, section \"Database setup\".");
+}
+// Without CharSet=utf8mb4 MySQL Connector/NET talks to the server in a 3-byte charset
+// and emoji (and some symbols) are silently saved as "?". Add it if it's missing.
+if (!connectionString.Contains("CharSet=", StringComparison.OrdinalIgnoreCase))
+{
+    connectionString = connectionString.TrimEnd(';') + ";CharSet=utf8mb4;";
+}
+builder.Services.AddDbContext<AppDbContext>(options => options.UseMySQL(connectionString));
 
 // ---- App services -------------------------------------------------------------
 builder.Services.AddSingleton<PhotoStorage>();   // saves/deletes files in wwwroot/uploads
@@ -39,10 +58,15 @@ builder.Services.AddRazorComponents()
 
 var app = builder.Build();
 
-// Apply any pending database migrations on startup, so a fresh clone "just works".
+// Apply any pending database migrations on startup (creates the tables in MySQL the
+// first time), then copy over data from the old SQLite file if MySQL is still empty.
 using (var scope = app.Services.CreateScope())
 {
-    scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.Migrate();
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+    db.Database.Migrate();
+
+    var sqlitePath = Path.Combine(app.Environment.ContentRootPath, "closet.db");
+    await SqliteImporter.ImportIfNeededAsync(db, sqlitePath, app.Logger);
 }
 
 // Configure the HTTP request pipeline.

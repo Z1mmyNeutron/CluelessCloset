@@ -5,6 +5,123 @@ Each entry explains **what** changed, **why**, and anything you need to **do** a
 
 ---
 
+## 2026-12-05 — Storage moves from SQLite to MySQL (+ History tab fix)
+
+Looks, pieces, brands and wear history are now saved in a **MySQL** database (`clueless_closet`)
+that you can open in **MySQL Workbench**, instead of the `closet.db` file.
+
+### Do (once, after pulling)
+
+1. Have a MySQL server running on `localhost:3306`.
+2. Run [`database/setup.sql`](database/setup.sql) in Workbench (put your own password in place of
+   `CHANGE_ME`). It creates the empty `clueless_closet` database and the `closet_app` login.
+3. Store that password for the app (it is **not** in the repo):
+   ```powershell
+   dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Server=localhost;Port=3306;Database=clueless_closet;User=closet_app;Password=YOUR_PASSWORD;CharSet=utf8mb4;" --project src/CluelessCloset
+   ```
+4. Start the app. It creates the tables and imports your existing `closet.db` automatically.
+
+Full walkthrough and troubleshooting table: README → *Database setup*.
+
+### What changed
+
+**Packages (`CluelessCloset.csproj`)**
+
+- Removed `Microsoft.EntityFrameworkCore.Sqlite`.
+- Added `MySql.EntityFrameworkCore` **10.0.12** (Oracle's official EF Core provider). The popular
+  Pomelo provider was considered but its latest release (9.0.0) doesn't support EF Core 10, which this
+  app uses.
+- Added `Microsoft.Data.Sqlite` (just the plain SQLite reader) so the one-time importer can still read
+  the old `closet.db`.
+- Added a `UserSecretsId` so the password can be kept in user-secrets.
+
+**Connection string and secrets**
+
+- `appsettings.json`:
+  `Server=localhost;Port=3306;Database=clueless_closet;User=closet_app;CharSet=utf8mb4;`. There's
+  **no password** in it on purpose; the full string (with password) is set per machine with
+  `dotnet user-secrets`, which overrides it.
+- `Program.cs` stops at startup with a clear message (the exact `user-secrets` command to run) if the
+  connection string has no password, instead of a confusing *Access denied* later.
+- `Program.cs` adds `CharSet=utf8mb4` when the string doesn't specify a charset. **Why:** while
+  testing, an item named "Test white tee ✨" was saved as "Test white tee ?" (hex `3F` in the table),
+  even though the columns are utf8mb4. MySQL Connector/NET wasn't talking utf8mb4 on the
+  connection. With `CharSet=utf8mb4`, ✨ (`E29CA8`), é (`C3A9`) and 👖 (`F09F9196`) all round-trip.
+
+**Migrations: the old ones were replaced by one new `InitialMySql`**
+
+- Deleted every SQLite migration (`InitialCreate`, `AddOutfitPhotoUrl`, `RenamePhotoUrlColumn`,
+  `AddWardrobeItemsAndWearHistory`, `DropOutfitDateWorn`) and the SQLite model snapshot.
+- Added `Data/Migrations/*_InitialMySql.cs`, which creates the current schema in one go: `Brands`,
+  `ClothingItems`, `Outfits`, `OutfitItems`, `OutfitWears`, with the same columns, keys, indexes and
+  delete rules as before (brand delete → *set null*; look delete → its wears and item links are
+  deleted; item delete → removed from looks). Text is `longtext`, dates `datetime(6)`, booleans
+  `tinyint(1)`, charset utf8mb4.
+- **Why replace them instead of keeping them:** migrations are written for one database engine. The
+  old ones contained SQLite-only types and hand-written SQLite SQL (the step that copied `DateWorn`
+  into `OutfitWears`). Replaying them against MySQL would fail, and the data they were moving already
+  exists in its final shape. Existing data is moved by the importer below instead.
+- Added `Data/DesignTimeDbContextFactory.cs` so `dotnet ef migrations add` works without the
+  password (it doesn't need to connect).
+
+**One-time import of the old SQLite data (`Data/SqliteImporter.cs`)**
+
+- Runs at startup right after migrations. It only does something if `closet.db` exists **and**
+  MySQL has no brands, items or outfits yet.
+- Copies `Brands`, `ClothingItems`, `Outfits` (including the legacy text fields), `OutfitItems` and
+  `OutfitWears` **with their original ids**, so photo paths, look ↔ piece links and wear history
+  stay intact. New rows continue from the highest id (a new look after looks 3 and 4 becomes 5).
+- All in one transaction: if anything fails, MySQL is left empty and `closet.db` is untouched, so
+  the next start tries again.
+- Afterwards renames `closet.db` → `closet.db.imported` (and any `-wal`/`-shm` side files with it, so
+  the backup stays a complete database). It's your backup; `.gitignore` ignores it.
+- If MySQL already has data it logs a warning and leaves the file alone, rather than creating
+  duplicates.
+
+**Other**
+
+- New `database/setup.sql`: creates `clueless_closet` (utf8mb4) and the `closet_app`@`localhost`
+  login with rights on that database only. Commented step by step for Workbench.
+- `.gitignore`: added `*.db.imported*`.
+- README: new *Database setup* section (Workbench steps, user-secrets, first start, troubleshooting,
+  starting over), updated stack, project layout, data model, getting started, migrations and
+  conventions.
+
+### History tab ("not found")
+
+The History page code was fine. The copy of the app that was running had been built **before**
+`/history` existed: Visual Studio's debug session (an old `CluelessCloset.exe`) kept running and
+locked the files in `bin\Debug`, so newer builds couldn't replace them and the old version kept being
+served. **Fix:** in Visual Studio use *Debug → Stop All* (or close the old `run.cmd` window), then
+start again (F5). If a build ever says a file in `bin\Debug` is *locked by CluelessCloset*, that's the
+same thing.
+
+### Verified
+
+Against a throwaway MySQL database, using a copy of the real `closet.db`:
+
+- First start created all tables and imported 8 brands, 2 classic outfits and 2 wears; the copy was
+  renamed to `closet.db.imported`.
+- Added pieces, put them in the bag, saved a look (with and without "I'm wearing this"), logged a wear
+  with "Wear it today": rows landed in `Outfits`, `OutfitItems` and `OutfitWears`.
+- `/history` listed the new wear plus both imported ones (August and September 2026); `/looks` showed
+  all four looks with wear counts.
+- Emoji/accents stored correctly (checked as hex in MySQL).
+- Note: posting an item with a `brandId` that doesn't exist now fails with a foreign-key error (500),
+  because MySQL enforces it. The UI only offers existing brands, so it only matters for hand-written
+  API calls.
+
+---
+
+## 2026-12-05 — One-click launcher (`run.cmd`)
+
+- **What:** added `run.cmd` in the repo root. It starts the app with `dotnet run` and opens
+  http://localhost:5014 in your browser as soon as the app answers.
+- **Why:** an easy way to start the app without opening Visual Studio or typing commands.
+- **Do:** nothing. Double-click `run.cmd` to use it; close its window to stop the app.
+
+---
+
 ## 2026-12-05 — Wardrobe + "shop your closet" UI (branch `restructure-closet-app`)
 
 The app goes from a single "add an outfit as text" form to a full wardrobe you browse like an
