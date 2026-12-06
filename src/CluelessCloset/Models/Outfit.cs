@@ -1,3 +1,5 @@
+namespace CluelessCloset.Models;
+
 public class Outfit
 {
     public int Id { get; set; }
@@ -10,5 +12,5 @@ public class Outfit
     public int BrandId { get; set; }
     public Brand? Brand { get; set; }
 
-    public string? PhotoUrl {get; set;}
+    public string? PhotoUrl { get; set; }
 }

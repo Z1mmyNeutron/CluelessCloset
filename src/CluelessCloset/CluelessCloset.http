@@ -1,0 +1,11 @@
+@CluelessCloset_HostAddress = http://localhost:5014
+
+GET {{CluelessCloset_HostAddress}}/api/Outfits/with-brand
+Accept: application/json
+
+###
+
+GET {{CluelessCloset_HostAddress}}/api/Brands
+Accept: application/json
+
+###

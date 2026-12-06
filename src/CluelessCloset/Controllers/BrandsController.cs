@@ -1,5 +1,10 @@
+using CluelessCloset.Data;
+using CluelessCloset.Models;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+
+namespace CluelessCloset.Controllers;
+
 [ApiController]
 [Route("api/[controller]")]
 public class BrandsController : ControllerBase

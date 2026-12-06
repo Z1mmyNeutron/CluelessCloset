@@ -1,8 +1,8 @@
-﻿using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
 
-namespace TaskTracker.Migrations
+namespace CluelessCloset.Data.Migrations
 {
     /// <inheritdoc />
     public partial class AddOutfitPhotoUrl : Migration

@@ -1,6 +1,9 @@
+using CluelessCloset.Data;
+using CluelessCloset.Models;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using SQLitePCL;
+
+namespace CluelessCloset.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
