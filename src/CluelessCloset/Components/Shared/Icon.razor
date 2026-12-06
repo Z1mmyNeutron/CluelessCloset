@@ -1,0 +1,55 @@
+@* Line icons drawn inline as SVG so there is no icon font/library to load.
+   Usage: <Icon Name="bag" />. Colour follows the surrounding text colour. *@
+<svg class="icon @Class" viewBox="0 0 24 24" width="@Size" height="@Size" aria-hidden="true"
+     fill="@(Filled ? "currentColor" : "none")" stroke="currentColor" stroke-width="1.6"
+     stroke-linecap="round" stroke-linejoin="round">
+    @switch (Name)
+    {
+        case "bag":
+            <path d="M6 7h12l1 13H5L6 7z" /><path d="M9 7V6a3 3 0 0 1 6 0v1" />
+            break;
+        case "heart":
+            <path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" />
+            break;
+        case "search":
+            <circle cx="11" cy="11" r="6" /><path d="M20 20l-4.3-4.3" />
+            break;
+        case "plus":
+            <path d="M12 5v14M5 12h14" />
+            break;
+        case "close":
+            <path d="M6 6l12 12M18 6L6 18" />
+            break;
+        case "check":
+            <path d="M5 12.5l4.5 4.5L19 7.5" />
+            break;
+        case "trash":
+            <path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
+            break;
+        case "camera":
+            <path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" />
+            break;
+        case "edit":
+            <path d="M4 20h4L19 9l-4-4L4 16v4z" /><path d="M13.5 6.5l4 4" />
+            break;
+        case "arrow":
+            <path d="M5 12h14M13 6l6 6-6 6" />
+            break;
+        case "hanger":
+            <path d="M12 7a2 2 0 1 1 2-2c0 1.2-2 1.6-2 3v1" /><path d="M12 9l-9 7h18l-9-7z" />
+            break;
+        case "calendar":
+            <rect x="4" y="5" width="16" height="15" rx="2" /><path d="M4 10h16M9 3v4M15 3v4" />
+            break;
+        case "sparkle":
+            <path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" />
+            break;
+    }
+</svg>
+
+@code {
+    [Parameter, EditorRequired] public string Name { get; set; } = string.Empty;
+    [Parameter] public int Size { get; set; } = 20;
+    [Parameter] public bool Filled { get; set; }
+    [Parameter] public string? Class { get; set; }
+}

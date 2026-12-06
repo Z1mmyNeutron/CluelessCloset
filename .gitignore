@@ -1,0 +1,16 @@
+# Build output
+bin/
+obj/
+
+# IDE / OS
+.vs/
+.vscode/
+*.user
+.DS_Store
+Thumbs.db
+
+# Local data (your database and uploaded photos stay on your machine)
+*.db
+*.db-shm
+*.db-wal
+src/CluelessCloset/wwwroot/uploads/

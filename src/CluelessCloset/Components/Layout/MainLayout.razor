@@ -1,0 +1,105 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@inject LookBag Bag
+@inject ClosetApi Api
+@inject ProtectedLocalStorage Storage
+
+<div class="promo-bar">
+    ✦ Free styling on every look &nbsp;·&nbsp; Your closet, open 24/7 ✦
+</div>
+
+<NavMenu />
+
+<main class="app-content">
+    @Body
+</main>
+
+<footer class="site-footer">
+    <div class="footer-inner">
+        <div>
+            <div class="footer-logo">Clueless Closet</div>
+            <p>Everything you own, styled like it's new.</p>
+        </div>
+        <div>
+            <h4>Shop</h4>
+            <a href="shop">All pieces</a>
+            <a href="shop?favorites=true">Favorites</a>
+            <a href="brands">Designers</a>
+        </div>
+        <div>
+            <h4>Looks</h4>
+            <a href="bag">Build a look</a>
+            <a href="looks">Lookbook</a>
+            <a href="history">Wear history</a>
+        </div>
+        <div>
+            <h4>Closet</h4>
+            <a href="add">Add a piece</a>
+        </div>
+    </div>
+</footer>
+
+<BagToast />
+
+<div id="blazor-error-ui">
+    Something went wrong. <a href="" class="reload">Reload</a>
+</div>
+
+@code {
+    // ---- Keep the bag across page refreshes ------------------------------------
+    // The bag lives in server memory for this tab. We also save the item ids to the
+    // browser's local storage, and restore them the first time the layout renders.
+    private const string StorageKey = "look-bag";
+    private bool _restored;
+
+    private record SavedBag(List<int> ItemIds, int? EditingOutfitId, string Name, string Occasion, string Notes);
+
+    protected override void OnInitialized() => Bag.Changed += SaveBag;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            var saved = await Storage.GetAsync<SavedBag>(StorageKey);
+            if (saved.Success && saved.Value is { ItemIds.Count: > 0 } bag && Bag.Count == 0)
+            {
+                var allItems = await Api.GetItemsAsync();
+                var items = allItems.Where(i => bag.ItemIds.Contains(i.Id)).ToList();
+                if (bag.EditingOutfitId is int outfitId)
+                {
+                    Bag.LoadForEditing(new Outfit
+                    {
+                        Id = outfitId, Name = bag.Name, Occasion = bag.Occasion, Notes = bag.Notes, Items = items
+                    });
+                }
+                else
+                {
+                    Bag.Restore(items);
+                }
+            }
+        }
+        catch
+        {
+            // Unreadable or old saved data: start with an empty bag.
+        }
+        _restored = true;
+    }
+
+    private async void SaveBag()
+    {
+        if (!_restored) return; // don't overwrite saved data before we've restored it
+        try
+        {
+            await InvokeAsync(() => Storage.SetAsync(StorageKey, new SavedBag(
+                Bag.Items.Select(i => i.Id).ToList(), Bag.EditingOutfitId, Bag.Name, Bag.Occasion, Bag.Notes)).AsTask());
+        }
+        catch
+        {
+            // Saving is best-effort (e.g. the tab is closing).
+        }
+    }
+
+    public void Dispose() => Bag.Changed -= SaveBag;
+}

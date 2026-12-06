@@ -1,0 +1,101 @@
+@implements IDisposable
+@inject LookBag Bag
+@inject ClosetApi Api
+
+@* One wardrobe item shown like a product tile in an online shop. *@
+<article class="product-card @(InBag ? "in-bag" : "")">
+    <div class="product-media">
+        <a href="item/@Item.Id" aria-label="@Item.Name">
+            <ItemImage PhotoUrl="@Item.PhotoUrl" Alt="@Item.Name" Category="@Item.Category" />
+        </a>
+
+        @if (WearCount is int worn)
+        {
+            <span class="product-badge @(worn == 0 ? "badge-new" : "")">
+                @(worn == 0 ? "Never worn" : $"Worn {worn}×")
+            </span>
+        }
+
+        <button class="fav-button @(Item.IsFavorite ? "on" : "")" @onclick="ToggleFavorite"
+                title="@(Item.IsFavorite ? "Remove from favorites" : "Add to favorites")">
+            <Icon Name="heart" Filled="Item.IsFavorite" Size="18" />
+        </button>
+
+        <button class="quick-add" @onclick="() => Bag.Toggle(Item)">
+            @if (InBag)
+            {
+                <Icon Name="check" Size="16" /> <span>In your look</span>
+            }
+            else
+            {
+                <Icon Name="plus" Size="16" /> <span>Add to look</span>
+            }
+        </button>
+    </div>
+
+    <a class="product-info" href="item/@Item.Id">
+        <span class="product-brand">@(Item.Brand?.Name ?? "My closet")</span>
+        <span class="product-name">@Item.Name</span>
+        <span class="product-meta">
+            @if (!string.IsNullOrEmpty(Item.Color))
+            {
+                <span class="swatch" style="background:@CssColor(Item.Color)"></span>
+                @Item.Color
+            }
+            else
+            {
+                @Item.Category
+            }
+        </span>
+    </a>
+</article>
+
+@code {
+    [Parameter, EditorRequired] public ClothingItem Item { get; set; } = default!;
+
+    /// <summary>Optional: shows a "Worn 3×" / "Never worn" badge.</summary>
+    [Parameter] public int? WearCount { get; set; }
+
+    private bool InBag => Bag.Contains(Item.Id);
+
+    protected override void OnInitialized() => Bag.Changed += OnBagChanged;
+
+    private async Task ToggleFavorite()
+    {
+        Item.IsFavorite = !Item.IsFavorite;
+        try
+        {
+            await Api.SetItemFavoriteAsync(Item.Id, Item.IsFavorite);
+        }
+        catch
+        {
+            Item.IsFavorite = !Item.IsFavorite; // undo on failure
+        }
+    }
+
+    /// <summary>
+    /// Turns a colour name like "Navy" or "Light Pink" into something CSS understands.
+    /// Unknown names get a neutral grey dot.
+    /// </summary>
+    public static string CssColor(string color)
+    {
+        var key = color.Trim().ToLowerInvariant().Replace(" ", "");
+        return key switch
+        {
+            "cream" or "ivory" or "offwhite" => "#f5efe1",
+            "camel" or "tan" => "#c19a6b",
+            "nude" or "beige" => "#e3c9a8",
+            "blush" => "#f1d6dc",
+            "denim" => "#5b7fa6",
+            "burgundy" or "wine" => "#7b2236",
+            "olive" => "#7a7a3a",
+            "charcoal" => "#3d3d3d",
+            "multi" or "multicolor" or "print" => "conic-gradient(#e88, #ec6, #8c8, #8ae, #c8e, #e88)",
+            _ when System.Text.RegularExpressions.Regex.IsMatch(key, "^[a-z]+$") => key,
+            _ => "#cfc6c2",
+        };
+    }
+
+    private void OnBagChanged() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Bag.Changed -= OnBagChanged;
+}

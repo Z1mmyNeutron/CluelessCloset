@@ -1,0 +1,225 @@
+@page "/shop"
+@inject ClosetApi Api
+@inject NavigationManager Navigation
+
+@* Browse the whole wardrobe like a shop's product listing page.
+   Filters live in the URL (shop?category=Tops&favorites=true) so links and the
+   back button work. *@
+
+<PageTitle>@Title · Clueless Closet</PageTitle>
+
+<nav class="breadcrumb">
+    <a href="">Home</a> <span>/</span> <a href="shop">Shop</a>
+    @if (Category != null)
+    {
+        <span>/</span> <span>@Category</span>
+    }
+</nav>
+
+<div class="listing-head">
+    <h1>@Title</h1>
+    @if (!string.IsNullOrEmpty(Q))
+    {
+        <p class="section-sub">Results for “@Q” · <a href="@Url(q: "")">clear search</a></p>
+    }
+</div>
+
+<ErrorBanner Message="@error" />
+
+<div class="listing">
+    @* ---- Filter sidebar (on phones it's collapsed behind the "Filters" button) ---- *@
+    <button class="btn btn-outline filters-toggle" @onclick="() => showFilters = !showFilters" aria-expanded="@showFilters">
+        @(showFilters ? "Hide filters" : "Filters")
+    </button>
+    <aside class="filters @(showFilters ? "open" : "")">
+        <div class="filter-group">
+            <h4>Category</h4>
+            <a class="filter-link @(Category == null ? "active" : "")" href="@Url(category: "")">
+                All <small>@(items?.Count ?? 0)</small>
+            </a>
+            @foreach (var category in ClothingCategories.All)
+            {
+                var count = items?.Count(i => i.Category == category) ?? 0;
+                <a class="filter-link @(Category == category ? "active" : "")" href="@Url(category: category)">
+                    @category <small>@count</small>
+                </a>
+            }
+        </div>
+
+        @if (brands.Count > 0)
+        {
+            <div class="filter-group">
+                <h4>Designer</h4>
+                <a class="filter-link @(Brand == null ? "active" : "")" href="@Url(brand: 0)">All designers</a>
+                @foreach (var brand in brands)
+                {
+                    <a class="filter-link @(Brand == brand.Id ? "active" : "")" href="@Url(brand: brand.Id)">@brand.Name</a>
+                }
+            </div>
+        }
+
+        @if (colors.Count > 0)
+        {
+            <div class="filter-group">
+                <h4>Colour</h4>
+                <div class="swatch-filter">
+                    @foreach (var color in colors)
+                    {
+                        var on = string.Equals(Color, color, StringComparison.OrdinalIgnoreCase);
+                        <a class="swatch-chip @(on ? "active" : "")" href="@Url(color: on ? "" : color)" title="@color">
+                            <span class="swatch" style="background:@ProductCard.CssColor(color)"></span>@color
+                        </a>
+                    }
+                </div>
+            </div>
+        }
+
+        <div class="filter-group">
+            <label class="toggle">
+                <input type="checkbox" checked="@Favorites" @onchange="ToggleFavorites" />
+                <span>Favorites only</span>
+            </label>
+        </div>
+    </aside>
+
+    @* ---- Results ---- *@
+    <section class="results">
+        <div class="results-toolbar">
+            <span>@(filtered.Count) @(filtered.Count == 1 ? "piece" : "pieces")</span>
+            <label>
+                Sort by
+                <select value="@(Sort ?? "newest")" @onchange="ChangeSort">
+                    <option value="newest">Newest</option>
+                    <option value="oldest">Oldest</option>
+                    <option value="name">Name A–Z</option>
+                    <option value="most-worn">Most worn</option>
+                    <option value="least-worn">Least worn</option>
+                </select>
+            </label>
+        </div>
+
+        @if (items is null)
+        {
+            <p class="loading">Loading pieces…</p>
+        }
+        else if (filtered.Count == 0)
+        {
+            <div class="empty-state small">
+                <h2>Nothing here yet</h2>
+                <p>No pieces match these filters.</p>
+                <a class="btn btn-outline" href="shop">Clear filters</a>
+                <a class="btn btn-primary" href="add">Add a piece</a>
+            </div>
+        }
+        else
+        {
+            <div class="product-grid">
+                @foreach (var item in filtered)
+                {
+                    <ProductCard @key="item.Id" Item="item" WearCount="@wearCounts.GetValueOrDefault(item.Id)" />
+                }
+            </div>
+        }
+    </section>
+</div>
+
+@code {
+    [SupplyParameterFromQuery] public string? Category { get; set; }
+    [SupplyParameterFromQuery] public int? Brand { get; set; }
+    [SupplyParameterFromQuery] public string? Color { get; set; }
+    [SupplyParameterFromQuery] public string? Q { get; set; }
+    [SupplyParameterFromQuery] public bool Favorites { get; set; }
+    [SupplyParameterFromQuery] public string? Sort { get; set; }
+
+    private List<ClothingItem>? items;
+    private List<Brand> brands = new();
+    private List<string> colors = new();
+    private Dictionary<int, int> wearCounts = new();
+    private List<ClothingItem> filtered = new();
+    private bool showFilters;
+    private string? error;
+
+    private string Title => Favorites ? "Favorites"
+        : Category ?? (Brand is int id ? brands.FirstOrDefault(b => b.Id == id)?.Name ?? "Designer" : "New In");
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var itemsTask = Api.GetItemsAsync();
+            var outfitsTask = Api.GetOutfitsAsync();
+            items = await itemsTask;
+            wearCounts = WardrobeStats.ItemWearCounts(await outfitsTask);
+
+            // Only offer designers and colours that are actually in the closet.
+            brands = items.Where(i => i.Brand != null).Select(i => i.Brand!)
+                .DistinctBy(b => b.Id).OrderBy(b => b.Name).ToList();
+            colors = items.Select(i => i.Color.Trim()).Where(c => c.Length > 0)
+                .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(c => c).ToList();
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+            items = new();
+        }
+    }
+
+    // Runs after data loads, and again whenever a filter link changes the query string
+    // (re-filters the already-loaded items without calling the API again).
+    protected override void OnParametersSet() => ApplyFilters();
+
+    private void ApplyFilters()
+    {
+        if (items is null) return;
+        IEnumerable<ClothingItem> query = items;
+
+        if (Category != null) query = query.Where(i => i.Category == Category);
+        if (Brand is int brandId) query = query.Where(i => i.BrandId == brandId);
+        if (!string.IsNullOrEmpty(Color)) query = query.Where(i => string.Equals(i.Color.Trim(), Color, StringComparison.OrdinalIgnoreCase));
+        if (Favorites) query = query.Where(i => i.IsFavorite);
+        if (!string.IsNullOrWhiteSpace(Q))
+        {
+            var q = Q.Trim();
+            query = query.Where(i =>
+                i.Name.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                i.Color.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                i.Category.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                i.Notes.Contains(q, StringComparison.OrdinalIgnoreCase) ||
+                (i.Brand?.Name.Contains(q, StringComparison.OrdinalIgnoreCase) ?? false));
+        }
+
+        query = Sort switch
+        {
+            "oldest" => query.OrderBy(i => i.CreatedAt),
+            "name" => query.OrderBy(i => i.Name),
+            "most-worn" => query.OrderByDescending(i => wearCounts.GetValueOrDefault(i.Id)).ThenBy(i => i.Name),
+            "least-worn" => query.OrderBy(i => wearCounts.GetValueOrDefault(i.Id)).ThenBy(i => i.Name),
+            _ => query.OrderByDescending(i => i.CreatedAt),
+        };
+        filtered = query.ToList();
+    }
+
+    /// <summary>
+    /// Builds a shop URL that keeps the current filters and changes the given ones.
+    /// Pass "" (or 0 for brand) to remove a filter.
+    /// </summary>
+    private string Url(string? category = null, int? brand = null, string? color = null, string? q = null, bool? favorites = null, string? sort = null)
+    {
+        var parameters = new Dictionary<string, object?>
+        {
+            ["category"] = category is null ? Category : category == "" ? null : category,
+            ["brand"] = brand is null ? Brand : brand == 0 ? null : brand,
+            ["color"] = color is null ? Color : color == "" ? null : color,
+            ["q"] = q is null ? Q : q == "" ? null : q,
+            ["favorites"] = (favorites ?? Favorites) ? true : null,
+            ["sort"] = sort is null ? Sort : sort == "" ? null : sort,
+        };
+        return Navigation.GetUriWithQueryParameters("shop", parameters);
+    }
+
+    private void ToggleFavorites(ChangeEventArgs e) =>
+        Navigation.NavigateTo(Url(favorites: e.Value is true));
+
+    private void ChangeSort(ChangeEventArgs e) =>
+        Navigation.NavigateTo(Url(sort: e.Value?.ToString() is "newest" or null ? "" : e.Value.ToString()));
+}

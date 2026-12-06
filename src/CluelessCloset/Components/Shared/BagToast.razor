@@ -1,0 +1,60 @@
+@implements IDisposable
+@inject LookBag Bag
+
+@* The little "Added to your look" pop-up, like an online shop's mini-cart. *@
+@if (item is not null)
+{
+    <div class="bag-toast" role="status">
+        <div class="bag-toast-head">
+            <span><Icon Name="check" Size="16" /> Added to your look</span>
+            <button class="icon-button" @onclick="Hide" title="Close"><Icon Name="close" Size="16" /></button>
+        </div>
+        <div class="bag-toast-body">
+            <ItemImage PhotoUrl="@item.PhotoUrl" Alt="@item.Name" Category="@item.Category" />
+            <div>
+                <div class="product-brand">@(item.Brand?.Name ?? "My closet")</div>
+                <div class="product-name">@item.Name</div>
+                <div class="product-meta">@Bag.Count @(Bag.Count == 1 ? "piece" : "pieces") in your look</div>
+            </div>
+        </div>
+        <a class="btn btn-primary btn-block" href="bag" @onclick="Hide">View look</a>
+    </div>
+}
+
+@code {
+    private ClothingItem? item;
+    private CancellationTokenSource? hideTimer;
+
+    protected override void OnInitialized() => Bag.ItemAdded += Show;
+
+    private void Show(ClothingItem added)
+    {
+        item = added;
+        hideTimer?.Cancel();
+        hideTimer = new CancellationTokenSource();
+        var token = hideTimer.Token;
+        _ = InvokeAsync(async () =>
+        {
+            StateHasChanged();
+            try
+            {
+                await Task.Delay(3500, token);
+                item = null;
+                StateHasChanged();
+            }
+            catch (TaskCanceledException) { }
+        });
+    }
+
+    private void Hide()
+    {
+        hideTimer?.Cancel();
+        item = null;
+    }
+
+    public void Dispose()
+    {
+        Bag.ItemAdded -= Show;
+        hideTimer?.Cancel();
+    }
+}

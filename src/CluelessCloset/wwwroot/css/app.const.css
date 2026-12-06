@@ -1,0 +1,76 @@
+/* ==========================================================================
+   app.const.css
+   Design tokens for Clueless Closet: a boutique-shop look in blush + antique gold.
+   Every value the stylesheet needs lives here as a CSS custom property;
+   styles.css only ever reads these, never hardcodes a color/size itself.
+   ========================================================================== */
+
+:root {
+  /* ---- Color: surfaces ---- */
+  --color-bg: #fcf9f6;
+  --color-surface: #ffffff;
+  --color-surface-alt: #f7f0eb;       /* tinted sections, image placeholders */
+  --color-promo: #2b2222;             /* top promo strip */
+
+  /* ---- Color: brand palette (blush rose + antique gold) ---- */
+  --color-primary: #d8a7b1;
+  --color-primary-dark: #b97f8c;
+  --color-primary-light: #f6e4e8;
+  --color-accent: #c9a227;
+  --color-accent-soft: #f4e9c9;
+
+  /* ---- Color: text ---- */
+  --color-text: #2b2222;
+  --color-text-soft: #7d6d6b;
+  --color-text-inverse: #fffaf6;
+
+  /* ---- Color: lines and state ---- */
+  --color-border: #ece2dd;
+  --color-border-strong: #d9cbc5;
+  --color-error: #b5525a;
+  --color-error-bg: #fbeaea;
+  --color-success: #4f7d5c;
+  --color-success-bg: #e9f3ec;
+
+  /* ---- Typography ---- */
+  --font-heading: "Playfair Display", Georgia, serif;
+  --font-body: "Quicksand", "Poppins", system-ui, sans-serif;
+  --fs-hero: clamp(2.4rem, 5vw, 3.8rem);
+  --fs-h1: clamp(1.9rem, 3.4vw, 2.6rem);
+  --fs-h2: 1.5rem;
+  --fs-body: 0.97rem;
+  --fs-small: 0.82rem;
+  --fs-tiny: 0.72rem;
+  --ls-heading: 0.01em;
+  --ls-caps: 0.14em;                   /* uppercase labels (brand names, nav) */
+
+  /* ---- Spacing scale ---- */
+  --space-2xs: 0.25rem;
+  --space-xs: 0.5rem;
+  --space-sm: 0.75rem;
+  --space-md: 1.25rem;
+  --space-lg: 2rem;
+  --space-xl: 3rem;
+  --space-2xl: 5rem;
+
+  /* ---- Radius scale ---- */
+  --radius-xs: 4px;
+  --radius-sm: 8px;
+  --radius-md: 14px;
+  --radius-lg: 24px;
+  --radius-pill: 999px;
+
+  /* ---- Shadows ---- */
+  --shadow-card: 0 2px 10px rgba(43, 34, 34, 0.06);
+  --shadow-soft: 0 10px 30px rgba(185, 127, 140, 0.18);
+  --shadow-pop: 0 18px 40px rgba(43, 34, 34, 0.18);
+
+  /* ---- Motion ---- */
+  --transition-fast: 0.18s ease;
+  --transition-base: 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+
+  /* ---- Layout ---- */
+  --max-width: 1240px;
+  --product-ratio: 3 / 4;              /* product photo aspect ratio */
+  --header-height: 132px;
+}

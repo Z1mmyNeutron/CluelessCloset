@@ -1,0 +1,256 @@
+@page "/item/{Id:int}"
+@implements IDisposable
+@inject ClosetApi Api
+@inject LookBag Bag
+@inject NavigationManager Navigation
+
+@* One piece, shown like a product page: big photo, details, "Add to look". *@
+
+<PageTitle>@(item?.Name ?? "Item") · Clueless Closet</PageTitle>
+
+<ErrorBanner Message="@error" />
+
+@if (item is null)
+{
+    @if (error is null) { <p class="loading">Loading…</p> }
+}
+else
+{
+    <nav class="breadcrumb">
+        <a href="">Home</a> <span>/</span>
+        <a href="shop?category=@item.Category">@item.Category</a> <span>/</span>
+        <span>@item.Name</span>
+    </nav>
+
+    <div class="pdp">
+        <div class="pdp-media">
+            <ItemImage PhotoUrl="@item.PhotoUrl" Alt="@item.Name" Category="@item.Category" />
+        </div>
+
+        <div class="pdp-info">
+            <a class="product-brand" href="@(item.BrandId is int b ? $"shop?brand={b}" : "shop")">@(item.Brand?.Name ?? "My closet")</a>
+            <h1>@item.Name</h1>
+            <p class="pdp-meta">
+                @item.Category
+                @if (!string.IsNullOrEmpty(item.Color))
+                {
+                    <span> · </span>
+                    <span class="swatch" style="background:@ProductCard.CssColor(item.Color)"></span> @item.Color
+                }
+            </p>
+
+            <div class="pdp-actions">
+                <button class="btn btn-primary btn-lg" @onclick="() => Bag.Toggle(item)">
+                    @if (Bag.Contains(item.Id))
+                    {
+                        <Icon Name="check" Size="18" /> <span>In your look · Remove</span>
+                    }
+                    else
+                    {
+                        <Icon Name="bag" Size="18" /> <span>Add to look</span>
+                    }
+                </button>
+                <button class="btn btn-icon @(item.IsFavorite ? "on" : "")" @onclick="ToggleFavorite"
+                        title="@(item.IsFavorite ? "Remove from favorites" : "Add to favorites")">
+                    <Icon Name="heart" Filled="item.IsFavorite" />
+                </button>
+            </div>
+
+            @if (Bag.Contains(item.Id))
+            {
+                <a class="link-arrow" href="bag">Go to your look (@Bag.Count) <Icon Name="arrow" Size="16" /></a>
+            }
+
+            <dl class="pdp-stats">
+                <div><dt>Times worn</dt><dd>@timesWorn</dd></div>
+                <div><dt>In looks</dt><dd>@(outfits?.Count ?? 0)</dd></div>
+                <div><dt>Last worn</dt><dd>@(lastWorn is DateTime d ? WardrobeStats.Ago(d) : "Never")</dd></div>
+                <div><dt>Added</dt><dd>@item.CreatedAt.ToString("MMM d, yyyy")</dd></div>
+            </dl>
+
+            @if (!string.IsNullOrEmpty(item.Notes))
+            {
+                <details class="pdp-accordion" open>
+                    <summary>Details &amp; notes</summary>
+                    <p>@item.Notes</p>
+                </details>
+            }
+
+            <div class="pdp-accordion">
+                <button class="accordion-toggle" @onclick="() => editing = !editing" aria-expanded="@editing">
+                    <Icon Name="edit" Size="16" /> Edit this piece
+                    <span class="accordion-sign">@(editing ? "−" : "+")</span>
+                </button>
+                @if (editing)
+                {
+                    <ItemForm Request="editRequest" Brands="brands" ExistingPhotoUrl="@item.PhotoUrl"
+                              SubmitText="Save changes" Busy="busy" OnSave="SaveEdit" />
+                }
+            </div>
+
+            <button class="btn-link danger" @onclick="Delete">
+                <Icon Name="trash" Size="16" />
+                @(confirmDelete ? "Click again to permanently delete this piece" : "Delete this piece")
+            </button>
+        </div>
+    </div>
+
+    @if (outfits is { Count: > 0 })
+    {
+        <section class="section">
+            <div class="section-head"><h2>Styled in these looks</h2></div>
+            <div class="look-grid">
+                @foreach (var outfit in outfits)
+                {
+                    <LookCard Outfit="outfit" />
+                }
+            </div>
+        </section>
+    }
+
+    @if (pairsWith.Count > 0)
+    {
+        <section class="section">
+            <div class="section-head">
+                <h2>Complete the look</h2>
+                <a class="link-arrow" href="shop">Shop all <Icon Name="arrow" Size="16" /></a>
+            </div>
+            <div class="product-grid">
+                @foreach (var other in pairsWith)
+                {
+                    <ProductCard @key="other.Id" Item="other" />
+                }
+            </div>
+        </section>
+    }
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private ClothingItem? item;
+    private List<Outfit>? outfits;
+    private List<ClothingItem> pairsWith = new();
+    private List<Brand> brands = new();
+    private ClothingItemRequest editRequest = new();
+    private int timesWorn;
+    private DateTime? lastWorn;
+    private bool editing;
+    private bool busy;
+    private bool confirmDelete;
+    private string? error;
+
+    protected override void OnInitialized() => Bag.Changed += OnBagChanged;
+
+    // OnParametersSetAsync (not OnInitialized) so clicking another item on this page reloads it.
+    protected override async Task OnParametersSetAsync() => await Load();
+
+    private async Task Load()
+    {
+        error = null;
+        confirmDelete = false;
+        try
+        {
+            var itemTask = Api.GetItemAsync(Id);
+            var outfitsTask = Api.GetItemOutfitsAsync(Id);
+            var allItemsTask = Api.GetItemsAsync();
+            var brandsTask = Api.GetBrandsAsync();
+
+            item = await itemTask;
+            outfits = await outfitsTask;
+            brands = (await brandsTask).OrderBy(b => b.Name).ToList();
+
+            timesWorn = outfits.Sum(o => o.Wears.Count);
+            lastWorn = outfits.SelectMany(o => o.Wears).Select(w => (DateTime?)w.WornOn).Max();
+
+            // "Complete the look": a few pieces from other categories, one per category,
+            // preferring ones you've styled with this piece before.
+            var styledWith = outfits.SelectMany(o => o.Items).Select(i => i.Id).ToHashSet();
+            pairsWith = (await allItemsTask)
+                .Where(i => i.Id != Id && i.Category != item.Category)
+                .OrderByDescending(i => styledWith.Contains(i.Id))
+                .ThenBy(_ => Random.Shared.Next())
+                .DistinctBy(i => i.Category)
+                .Take(4)
+                .ToList();
+
+            editRequest = new ClothingItemRequest
+            {
+                Name = item.Name, Category = item.Category, Color = item.Color,
+                Notes = item.Notes, BrandId = item.BrandId, IsFavorite = item.IsFavorite
+            };
+        }
+        catch (ClosetApiException ex) when (ex.Message.Contains("404"))
+        {
+            error = "This piece isn't in your closet any more.";
+            item = null;
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+    }
+
+    private async Task ToggleFavorite()
+    {
+        if (item is null) return;
+        item.IsFavorite = !item.IsFavorite;
+        try { await Api.SetItemFavoriteAsync(item.Id, item.IsFavorite); }
+        catch (Exception ex) { item.IsFavorite = !item.IsFavorite; error = ex.Message; }
+    }
+
+    private async Task SaveEdit(ItemFormResult result)
+    {
+        if (item is null) return;
+        error = null;
+        busy = true;
+        try
+        {
+            if (result.NewBrandName != null)
+            {
+                editRequest.BrandId = (await Api.CreateBrandAsync(result.NewBrandName)).Id;
+            }
+            await Api.UpdateItemAsync(item.Id, editRequest);
+            if (result.Photo != null)
+            {
+                await Api.UploadItemPhotoAsync(item.Id, result.Photo);
+            }
+            editing = false;
+            await Load();
+
+            // If it's in the bag, swap in the updated copy so the bag shows the new photo/name.
+            if (item != null) Bag.Replace(item);
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task Delete()
+    {
+        if (item is null) return;
+        if (!confirmDelete)
+        {
+            confirmDelete = true;
+            return;
+        }
+        try
+        {
+            await Api.DeleteItemAsync(item.Id);
+            Bag.Remove(item.Id);
+            Navigation.NavigateTo($"shop?category={item.Category}");
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+    }
+
+    private void OnBagChanged() => InvokeAsync(StateHasChanged);
+    public void Dispose() => Bag.Changed -= OnBagChanged;
+}

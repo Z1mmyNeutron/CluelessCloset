@@ -1,0 +1,96 @@
+@page "/add"
+@inject ClosetApi Api
+@inject NavigationManager Navigation
+
+@* Upload a new piece to the wardrobe. *@
+
+<PageTitle>Add a piece · Clueless Closet</PageTitle>
+
+<nav class="breadcrumb">
+    <a href="">Home</a> <span>/</span> <span>Add a piece</span>
+</nav>
+
+<div class="listing-head">
+    <h1>Add a piece</h1>
+    <p class="section-sub">Snap it, name it, file it. It'll show up in your closet like a new arrival.</p>
+</div>
+
+<ErrorBanner Message="@error" />
+
+@if (lastSaved != null)
+{
+    <div class="success-banner">
+        <Icon Name="check" Size="18" />
+        <span><strong>@lastSaved.Name</strong> was added to your closet.</span>
+        <a href="item/@lastSaved.Id">View it</a>
+    </div>
+}
+
+<ItemForm @ref="form" Request="request" Brands="brands" SubmitText="Add to closet" Busy="busy" OnSave="Save">
+    <label class="toggle subtle">
+        <input type="checkbox" @bind="addAnother" />
+        <span>Add another piece after this one</span>
+    </label>
+</ItemForm>
+
+@code {
+    private ItemForm? form;
+    private ClothingItemRequest request = new();
+    private List<Brand> brands = new();
+    private ClothingItem? lastSaved;
+    private bool addAnother = true;
+    private bool busy;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            brands = (await Api.GetBrandsAsync()).OrderBy(b => b.Name).ToList();
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+    }
+
+    private async Task Save(ItemFormResult result)
+    {
+        error = null;
+        busy = true;
+        try
+        {
+            if (result.NewBrandName != null)
+            {
+                var brand = await Api.CreateBrandAsync(result.NewBrandName);
+                brands = brands.Append(brand).OrderBy(b => b.Name).ToList();
+                request.BrandId = brand.Id;
+            }
+
+            var item = await Api.CreateItemAsync(request);
+            if (result.Photo != null)
+            {
+                item.PhotoUrl = await Api.UploadItemPhotoAsync(item.Id, result.Photo);
+            }
+
+            if (!addAnother)
+            {
+                Navigation.NavigateTo($"item/{item.Id}");
+                return;
+            }
+
+            // Keep the category and brand: people usually add several similar things in a row.
+            lastSaved = item;
+            request = new ClothingItemRequest { Category = request.Category, BrandId = request.BrandId };
+            form?.ClearPhoto();
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}
