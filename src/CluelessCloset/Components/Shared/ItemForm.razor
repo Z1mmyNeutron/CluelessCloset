@@ -1,0 +1,189 @@
+@* The photo + details form used to add a new piece and to edit an existing one.
+   It doesn't call the API itself: it hands the parent an ItemFormResult on save. *@
+
+<EditForm Model="Request" OnValidSubmit="Submit" class="item-form" FormName="item-form">
+    <div class="item-form-photo">
+        <label class="photo-drop @(previewUrl != null || ExistingPhotoUrl != null ? "has-photo" : "")">
+            @if (previewUrl != null)
+            {
+                <img src="@previewUrl" alt="Preview of your photo" />
+            }
+            else if (ExistingPhotoUrl != null)
+            {
+                <img src="@ExistingPhotoUrl" alt="Current photo" />
+            }
+            else
+            {
+                <span class="photo-drop-hint">
+                    <Icon Name="camera" Size="36" />
+                    <strong>Add a photo</strong>
+                    <small>JPG, PNG, WEBP or AVIF · up to 10 MB</small>
+                </span>
+            }
+            <InputFile OnChange="OnPhotoSelected" accept=".jpg,.jpeg,.png,.webp,.avif,image/*" />
+        </label>
+        @if (previewUrl != null || ExistingPhotoUrl != null)
+        {
+            <p class="photo-hint">Click the photo to change it.</p>
+        }
+        @if (photoMessage != null)
+        {
+            <p class="photo-hint">@photoMessage</p>
+        }
+    </div>
+
+    <div class="item-form-fields">
+        <label class="field">
+            <span>Name</span>
+            <InputText @bind-Value="Request.Name" placeholder="e.g. Silk camisole" required />
+        </label>
+
+        <div class="field">
+            <span>Category</span>
+            <div class="chip-select">
+                @foreach (var category in ClothingCategories.All)
+                {
+                    <button type="button" class="chip @(Request.Category == category ? "active" : "")"
+                            @onclick="() => Request.Category = category">@category</button>
+                }
+            </div>
+        </div>
+
+        <div class="field-row">
+            <label class="field">
+                <span>Colour</span>
+                <InputText @bind-Value="Request.Color" placeholder="e.g. Black, Cream, Navy" list="color-options" />
+                <datalist id="color-options">
+                    @foreach (var c in CommonColors) { <option value="@c" /> }
+                </datalist>
+            </label>
+
+            <label class="field">
+                <span>Designer / brand</span>
+                <select @bind="brandChoice">
+                    <option value="0">No brand</option>
+                    @foreach (var brand in Brands)
+                    {
+                        <option value="@brand.Id">@brand.Name</option>
+                    }
+                    <option value="-1">+ New brand…</option>
+                </select>
+            </label>
+        </div>
+
+        @if (brandChoice == -1)
+        {
+            <label class="field">
+                <span>New brand name</span>
+                <InputText @bind-Value="newBrandName" placeholder="e.g. Reformation" />
+            </label>
+        }
+
+        <label class="field">
+            <span>Notes</span>
+            <InputTextArea @bind-Value="Request.Notes" rows="3" placeholder="Fit, fabric, where you got it…" />
+        </label>
+
+        <label class="toggle">
+            <InputCheckbox @bind-Value="Request.IsFavorite" />
+            <span>Mark as a favorite</span>
+        </label>
+
+        <button type="submit" class="btn btn-primary btn-block" disabled="@Busy">
+            @(Busy ? "Saving…" : SubmitText)
+        </button>
+        @ChildContent
+    </div>
+</EditForm>
+
+@code {
+    [Parameter, EditorRequired] public ClothingItemRequest Request { get; set; } = new();
+    [Parameter] public List<Brand> Brands { get; set; } = new();
+    [Parameter] public string? ExistingPhotoUrl { get; set; }
+    [Parameter] public string SubmitText { get; set; } = "Save";
+    [Parameter] public bool Busy { get; set; }
+    [Parameter] public EventCallback<ItemFormResult> OnSave { get; set; }
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    private static readonly string[] CommonColors =
+        ["Black", "White", "Cream", "Beige", "Camel", "Brown", "Grey", "Navy", "Blue", "Denim",
+         "Green", "Olive", "Red", "Burgundy", "Pink", "Blush", "Purple", "Yellow", "Orange", "Gold", "Silver", "Multi"];
+
+    private int brandChoice;
+    private string newBrandName = string.Empty;
+    private IBrowserFile? photo;
+    private string? previewUrl;
+    private string? photoMessage;
+
+    private ClothingItemRequest? lastRequest;
+
+    // Only sync the brand dropdown when the parent hands us a different request
+    // (not on every re-render, which would undo the user's "+ New brand…" choice).
+    protected override void OnParametersSet()
+    {
+        if (ReferenceEquals(Request, lastRequest)) return;
+        lastRequest = Request;
+        brandChoice = Request.BrandId ?? 0;
+    }
+
+    private async Task OnPhotoSelected(InputFileChangeEventArgs e)
+    {
+        photoMessage = null;
+        var file = e.File;
+        if (file.Size > PhotoStorage.MaxBytes)
+        {
+            photoMessage = "That photo is over 10 MB. Please pick a smaller one.";
+            return;
+        }
+
+        try
+        {
+            // Let the browser shrink the photo to a sensible size (max 1200×1600) and
+            // convert it to JPEG. Smaller uploads, consistent quality, fast pages.
+            var resized = await file.RequestImageFileAsync("image/jpeg", 1200, 1600);
+            await using var stream = resized.OpenReadStream(PhotoStorage.MaxBytes);
+            using var memory = new MemoryStream();
+            await stream.CopyToAsync(memory);
+            previewUrl = $"data:image/jpeg;base64,{Convert.ToBase64String(memory.ToArray())}";
+            photo = new ResizedPhoto(resized, Path.ChangeExtension(file.Name, ".jpg"));
+        }
+        catch
+        {
+            // The browser couldn't decode it (e.g. HEIC): upload the original instead.
+            photo = file;
+            previewUrl = null;
+            photoMessage = $"Selected “{file.Name}” (no preview available for this format).";
+        }
+    }
+
+    private async Task Submit()
+    {
+        Request.BrandId = brandChoice > 0 ? brandChoice : null;
+        var brandToCreate = brandChoice == -1 && !string.IsNullOrWhiteSpace(newBrandName) ? newBrandName.Trim() : null;
+        await OnSave.InvokeAsync(new ItemFormResult(photo, brandToCreate));
+    }
+
+    /// <summary>Resets the photo after a successful "save and add another".</summary>
+    public void ClearPhoto()
+    {
+        photo = null;
+        previewUrl = null;
+        photoMessage = null;
+        newBrandName = string.Empty;
+        StateHasChanged();
+    }
+
+    /// <summary>
+    /// Wraps the browser-resized image so it uploads with a .jpg name
+    /// (the resized file keeps the original name, e.g. photo.png).
+    /// </summary>
+    private sealed class ResizedPhoto(IBrowserFile inner, string name) : IBrowserFile
+    {
+        public string Name => name;
+        public DateTimeOffset LastModified => inner.LastModified;
+        public long Size => inner.Size;
+        public string ContentType => "image/jpeg";
+        public Stream OpenReadStream(long maxAllowedSize = 512000, CancellationToken cancellationToken = default) =>
+            inner.OpenReadStream(maxAllowedSize, cancellationToken);
+    }
+}

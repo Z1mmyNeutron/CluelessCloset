@@ -1,0 +1,19 @@
+@* A clothing photo, or a soft placeholder with the category name when there's no photo. *@
+@if (!string.IsNullOrEmpty(PhotoUrl))
+{
+    <img class="item-image @Class" src="@PhotoUrl" alt="@Alt" loading="lazy" />
+}
+else
+{
+    <div class="item-image placeholder @Class" role="img" aria-label="@Alt">
+        <Icon Name="hanger" Size="36" />
+        <span>@Category</span>
+    </div>
+}
+
+@code {
+    [Parameter] public string? PhotoUrl { get; set; }
+    [Parameter] public string Alt { get; set; } = string.Empty;
+    [Parameter] public string? Category { get; set; }
+    [Parameter] public string? Class { get; set; }
+}

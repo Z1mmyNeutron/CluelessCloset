@@ -1,0 +1,142 @@
+@page "/"
+@inject ClosetApi Api
+
+<PageTitle>Clueless Closet</PageTitle>
+
+<ErrorBanner Message="@error" />
+
+@* ---- Hero ---- *@
+<section class="hero">
+    <div class="hero-text">
+        <span class="eyebrow">The Closet Edit</span>
+        <h1>Shop the wardrobe<br /><em>you already own.</em></h1>
+        <p>Browse your pieces like a boutique, drop them in your bag, and check out a look you'll love.</p>
+        <div class="hero-actions">
+            <a class="btn btn-primary" href="shop">Shop your closet</a>
+            <a class="btn btn-outline" href="add">Add a piece</a>
+        </div>
+    </div>
+    <div class="hero-media">
+        @foreach (var item in heroItems)
+        {
+            <a href="item/@item.Id"><ItemImage PhotoUrl="@item.PhotoUrl" Alt="@item.Name" Category="@item.Category" /></a>
+        }
+        @if (heroItems.Count == 0)
+        {
+            <div class="hero-placeholder"><Icon Name="hanger" Size="64" /></div>
+        }
+    </div>
+</section>
+
+@if (items is null)
+{
+    <p class="loading">Opening the closet…</p>
+}
+else if (items.Count == 0)
+{
+    <div class="empty-state">
+        <Icon Name="hanger" Size="48" />
+        <h2>Your closet is empty</h2>
+        <p>Add your first piece. Snap a photo, give it a name and a category.</p>
+        <a class="btn btn-primary" href="add">Add your first piece</a>
+    </div>
+}
+else
+{
+    @* ---- Shop by category ---- *@
+    <section class="section">
+        <div class="section-head">
+            <h2>Shop by category</h2>
+        </div>
+        <div class="category-tiles">
+            @foreach (var category in ClothingCategories.All)
+            {
+                var inCategory = items.Where(i => i.Category == category).ToList();
+                if (inCategory.Count == 0) continue;
+                var cover = inCategory.FirstOrDefault(i => i.PhotoUrl != null) ?? inCategory[0];
+                <a class="category-tile" href="shop?category=@category">
+                    <ItemImage PhotoUrl="@cover.PhotoUrl" Alt="@category" Category="@category" />
+                    <span class="category-tile-label">@category <small>@inCategory.Count</small></span>
+                </a>
+            }
+        </div>
+    </section>
+
+    @* ---- New in ---- *@
+    <section class="section">
+        <div class="section-head">
+            <h2>New in</h2>
+            <a class="link-arrow" href="shop">View all <Icon Name="arrow" Size="16" /></a>
+        </div>
+        <div class="product-grid">
+            @foreach (var item in items.Take(8))
+            {
+                <ProductCard Item="item" WearCount="@wearCounts.GetValueOrDefault(item.Id)" />
+            }
+        </div>
+    </section>
+
+    @* ---- Forgotten pieces: things you haven't worn ---- *@
+    @if (neverWorn.Count > 0)
+    {
+        <section class="section section-tinted">
+            <div class="section-head">
+                <h2>Waiting for their debut</h2>
+                <a class="link-arrow" href="shop?sort=least-worn">See all <Icon Name="arrow" Size="16" /></a>
+            </div>
+            <p class="section-sub">Pieces you own but haven't worn in a saved look yet.</p>
+            <div class="product-grid">
+                @foreach (var item in neverWorn.Take(4))
+                {
+                    <ProductCard Item="item" WearCount="0" />
+                }
+            </div>
+        </section>
+    }
+}
+
+@* ---- Shop the look ---- *@
+@if (outfits is { Count: > 0 })
+{
+    <section class="section">
+        <div class="section-head">
+            <h2>Shop the look</h2>
+            <a class="link-arrow" href="looks">Lookbook <Icon Name="arrow" Size="16" /></a>
+        </div>
+        <div class="look-grid">
+            @foreach (var outfit in outfits.Take(4))
+            {
+                <LookCard Outfit="outfit" />
+            }
+        </div>
+    </section>
+}
+
+@code {
+    private List<ClothingItem>? items;
+    private List<Outfit>? outfits;
+    private List<ClothingItem> heroItems = new();
+    private List<ClothingItem> neverWorn = new();
+    private Dictionary<int, int> wearCounts = new();
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var itemsTask = Api.GetItemsAsync();
+            var outfitsTask = Api.GetOutfitsAsync();
+            items = await itemsTask;
+            outfits = await outfitsTask;
+
+            wearCounts = WardrobeStats.ItemWearCounts(outfits);
+            heroItems = items.Where(i => i.PhotoUrl != null).Take(3).ToList();
+            neverWorn = items.Where(i => wearCounts.GetValueOrDefault(i.Id) == 0).ToList();
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+            items ??= new();
+        }
+    }
+}

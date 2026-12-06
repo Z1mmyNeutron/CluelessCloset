@@ -1,7 +1,87 @@
-<nav class="navbar">
-    <span class="navbar-brand">Outfit Tracker</span>
-    <div class="navbar-links">
-        <NavLink href="" Match="NavLinkMatch.All">Outfits</NavLink>
-        <NavLink href="brands">Brands</NavLink>
+@implements IDisposable
+@inject LookBag Bag
+@inject NavigationManager Navigation
+
+@* Site header: logo, search, icons (add / favorites / bag) and the category menu. *@
+<header class="site-header">
+    <div class="header-top">
+        <form class="header-search" @onsubmit="Search" @onsubmit:preventDefault>
+            <Icon Name="search" />
+            <input type="search" placeholder="Search your closet" @bind="query" aria-label="Search your closet" />
+        </form>
+
+        <a class="logo" href="">Clueless<span>Closet</span></a>
+
+        <div class="header-icons">
+            <a class="header-icon add-link" href="add" title="Add a piece">
+                <Icon Name="plus" /><span>Add piece</span>
+            </a>
+            <a class="header-icon" href="shop?favorites=true" title="Favorites">
+                <Icon Name="heart" />
+            </a>
+            <a class="header-icon bag-link" href="bag" title="Your look">
+                <Icon Name="bag" />
+                @if (Bag.Count > 0)
+                {
+                    <span class="bag-count">@Bag.Count</span>
+                }
+            </a>
+        </div>
     </div>
-</nav>
+
+    <nav class="category-nav" aria-label="Main">
+        <a href="shop" class="@ActiveClass("shop", null)">New In</a>
+        @foreach (var category in ClothingCategories.All)
+        {
+            <a href="shop?category=@category" class="@ActiveClass("shop", category)">@category</a>
+        }
+        <span class="nav-divider"></span>
+        <a href="looks" class="@ActiveClass("looks", null) nav-accent">Lookbook</a>
+        <a href="history" class="@ActiveClass("history", null)">History</a>
+        <a href="brands" class="@ActiveClass("brands", null)">Designers</a>
+    </nav>
+</header>
+
+@code {
+    private string query = string.Empty;
+
+    protected override void OnInitialized()
+    {
+        Bag.Changed += OnBagChanged;
+        Navigation.LocationChanged += OnLocationChanged;
+    }
+
+    private void Search()
+    {
+        var q = query.Trim();
+        Navigation.NavigateTo(string.IsNullOrEmpty(q) ? "shop" : $"shop?q={Uri.EscapeDataString(q)}");
+    }
+
+    /// <summary>
+    /// "active" when the current page matches. NavLink ignores query strings, so the
+    /// category links (shop?category=Tops) need this custom check.
+    /// </summary>
+    private string ActiveClass(string page, string? category)
+    {
+        var uri = new Uri(Navigation.Uri);
+        var path = uri.AbsolutePath.Trim('/');
+        if (page == "looks" && path.StartsWith("looks")) return "active";
+        if (path != page) return string.Empty;
+        if (page != "shop") return "active";
+
+        var queryParams = Microsoft.AspNetCore.WebUtilities.QueryHelpers.ParseQuery(uri.Query);
+        var currentCategory = queryParams.TryGetValue("category", out var c) ? c.ToString() : null;
+        var hasOtherFilter = queryParams.ContainsKey("favorites") || queryParams.ContainsKey("q") || queryParams.ContainsKey("brand");
+        if (category == null) return currentCategory == null && !hasOtherFilter ? "active" : string.Empty;
+        return string.Equals(currentCategory, category, StringComparison.OrdinalIgnoreCase) ? "active" : string.Empty;
+    }
+
+    private void OnBagChanged() => InvokeAsync(StateHasChanged);
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        Bag.Changed -= OnBagChanged;
+        Navigation.LocationChanged -= OnLocationChanged;
+    }
+}

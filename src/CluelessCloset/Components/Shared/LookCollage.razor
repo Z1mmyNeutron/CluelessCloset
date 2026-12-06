@@ -1,0 +1,47 @@
+@* A "flat-lay" picture of a look: up to 4 item photos arranged in a grid.
+   Falls back to the look's own photo, then to a text list for old text-only outfits. *@
+@{
+    var items = Items.OrderBy(i => ClothingCategories.SortOrder(i.Category)).Take(4).ToList();
+}
+@if (PreferPhoto && !string.IsNullOrEmpty(PhotoUrl))
+{
+    <div class="collage collage-photo @Class">
+        <img src="@PhotoUrl" alt="@Name" loading="lazy" />
+    </div>
+}
+else if (items.Count > 0)
+{
+    <div class="collage collage-@items.Count @Class">
+        @foreach (var item in items)
+        {
+            <ItemImage PhotoUrl="@item.PhotoUrl" Alt="@item.Name" Category="@item.Category" />
+        }
+        @if (Items.Count > 4)
+        {
+            <span class="collage-more">+@(Items.Count - 4)</span>
+        }
+    </div>
+}
+else if (!string.IsNullOrEmpty(PhotoUrl))
+{
+    <div class="collage collage-photo @Class">
+        <img src="@PhotoUrl" alt="@Name" loading="lazy" />
+    </div>
+}
+else
+{
+    <div class="collage collage-empty @Class">
+        <Icon Name="sparkle" Size="28" />
+        <span>@Name</span>
+    </div>
+}
+
+@code {
+    [Parameter] public IReadOnlyList<ClothingItem> Items { get; set; } = [];
+    [Parameter] public string? PhotoUrl { get; set; }
+    [Parameter] public string Name { get; set; } = string.Empty;
+
+    /// <summary>Show the look's own photo (if any) instead of the item collage.</summary>
+    [Parameter] public bool PreferPhoto { get; set; }
+    [Parameter] public string? Class { get; set; }
+}

@@ -1,0 +1,36 @@
+@* A saved look shown as a tile in the lookbook. *@
+<a class="look-card" href="looks/@Outfit.Id">
+    <div class="look-media">
+        <LookCollage Items="Outfit.Items" PhotoUrl="@Outfit.PhotoUrl" Name="@Outfit.Name" />
+        @if (Outfit.IsFavorite)
+        {
+            <span class="look-fav"><Icon Name="heart" Filled="true" Size="16" /></span>
+        }
+        @if (!string.IsNullOrEmpty(Outfit.Occasion))
+        {
+            <span class="product-badge">@Outfit.Occasion</span>
+        }
+    </div>
+    <div class="product-info">
+        <span class="product-brand">@PiecesLabel</span>
+        <span class="product-name">@Outfit.Name</span>
+        <span class="product-meta">
+            @if (WardrobeStats.LastWorn(Outfit) is DateTime last)
+            {
+                @($"Worn {Outfit.Wears.Count}× · last {WardrobeStats.Ago(last)}")
+            }
+            else
+            {
+                @("Not worn yet")
+            }
+        </span>
+    </div>
+</a>
+
+@code {
+    [Parameter, EditorRequired] public Outfit Outfit { get; set; } = default!;
+
+    private string PiecesLabel => Outfit.IsLegacy
+        ? "Classic outfit"
+        : Outfit.Items.Count == 1 ? "1 piece" : $"{Outfit.Items.Count} pieces";
+}

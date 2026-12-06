@@ -1,0 +1,139 @@
+@page "/history"
+@inject ClosetApi Api
+@inject NavigationManager Navigation
+
+@* "Order history": every day you wore a look, newest first, grouped by month. *@
+
+<PageTitle>Wear history · Clueless Closet</PageTitle>
+
+<nav class="breadcrumb">
+    <a href="">Home</a> <span>/</span> <span>Wear history</span>
+</nav>
+
+<div class="listing-head">
+    <h1>Wear history</h1>
+    <p class="section-sub">Like your order history, but for the looks you've worn.</p>
+</div>
+
+<ErrorBanner Message="@error" />
+
+@if (entries is null)
+{
+    <p class="loading">Loading history…</p>
+}
+else if (entries.Count == 0)
+{
+    <div class="empty-state">
+        <Icon Name="calendar" Size="48" />
+        <h2>Nothing worn yet</h2>
+        <p>When you save a look you're wearing, or log a wear on a look, it shows up here.</p>
+        <a class="btn btn-primary" href="looks">Go to the lookbook</a>
+    </div>
+}
+else
+{
+    <div class="stat-strip">
+        <div><strong>@entries.Count</strong><span>outfits worn</span></div>
+        <div><strong>@entries.Where(e => e.Wear.WornOn >= DateTime.Today.AddDays(-30)).Count()</strong><span>in the last 30 days</span></div>
+        @if (topLook != null)
+        {
+            <div><a href="looks/@topLook.Id"><strong>@topLook.Name</strong></a><span>most-worn look (@topLook.Wears.Count×)</span></div>
+        }
+        @if (topItem != null)
+        {
+            <div><a href="item/@topItem.Value.Item.Id"><strong>@topItem.Value.Item.Name</strong></a><span>most-worn piece (@topItem.Value.Count×)</span></div>
+        }
+    </div>
+
+    @foreach (var month in entries.GroupBy(e => new DateTime(e.Wear.WornOn.Year, e.Wear.WornOn.Month, 1)))
+    {
+        <h2 class="month-heading">@month.Key.ToString("MMMM yyyy")</h2>
+        @foreach (var entry in month)
+        {
+            <article class="order-card" @key="entry.Wear.Id">
+                <header class="order-head">
+                    <div><span>Worn on</span><strong>@entry.Wear.WornOn.ToString("ddd, MMM d, yyyy")</strong></div>
+                    <div><span>Look</span><strong>@entry.Outfit.Name</strong></div>
+                    <div><span>Pieces</span><strong>@(entry.Outfit.IsLegacy ? "—" : entry.Outfit.Items.Count)</strong></div>
+                    @if (!string.IsNullOrEmpty(entry.Outfit.Occasion))
+                    {
+                        <div><span>Occasion</span><strong>@entry.Outfit.Occasion</strong></div>
+                    }
+                    <div class="order-number">Look #@entry.Outfit.Id</div>
+                </header>
+                <div class="order-body">
+                    <div class="order-thumbs">
+                        @if (entry.Outfit.Items.Count > 0)
+                        {
+                            @foreach (var item in entry.Outfit.Items.OrderBy(i => ClothingCategories.SortOrder(i.Category)).Take(6))
+                            {
+                                <a href="item/@item.Id" title="@item.Name">
+                                    <ItemImage PhotoUrl="@item.PhotoUrl" Alt="@item.Name" Category="@item.Category" />
+                                </a>
+                            }
+                        }
+                        else
+                        {
+                            <LookCollage Items="entry.Outfit.Items" PhotoUrl="@entry.Outfit.PhotoUrl" Name="@entry.Outfit.Name" Class="order-collage" />
+                            <span class="order-legacy">@LegacyDescription(entry.Outfit)</span>
+                        }
+                    </div>
+                    <div class="order-actions">
+                        <a class="btn btn-outline" href="looks/@entry.Outfit.Id">View look</a>
+                        <button class="btn btn-primary" @onclick="() => WearAgain(entry.Outfit.Id)">Wear it again</button>
+                    </div>
+                </div>
+            </article>
+        }
+    }
+}
+
+@code {
+    private record Entry(OutfitWear Wear, Outfit Outfit);
+
+    private List<Entry>? entries;
+    private Outfit? topLook;
+    private (ClothingItem Item, int Count)? topItem;
+    private string? error;
+
+    protected override async Task OnInitializedAsync() => await Load();
+
+    private async Task Load()
+    {
+        try
+        {
+            var outfits = await Api.GetOutfitsAsync();
+            entries = outfits
+                .SelectMany(o => o.Wears.Select(w => new Entry(w, o)))
+                .OrderByDescending(e => e.Wear.WornOn).ThenByDescending(e => e.Wear.Id)
+                .ToList();
+
+            topLook = outfits.Where(o => o.Wears.Count > 0).MaxBy(o => o.Wears.Count);
+            var counts = WardrobeStats.ItemWearCounts(outfits);
+            if (counts.Count > 0)
+            {
+                var (itemId, count) = counts.MaxBy(kv => kv.Value);
+                var item = outfits.SelectMany(o => o.Items).First(i => i.Id == itemId);
+                if (count > 0) topItem = (item, count);
+            }
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+            entries = new();
+        }
+    }
+
+    private async Task WearAgain(int outfitId)
+    {
+        try
+        {
+            await Api.AddWearAsync(outfitId, new WearRequest { WornOn = DateTime.Today });
+            await Load();
+        }
+        catch (Exception ex) { error = ex.Message; }
+    }
+
+    private static string LegacyDescription(Outfit o) =>
+        string.Join(" · ", new[] { o.Top, o.Bottom, o.Shoes, o.Accessories }.Where(s => s.Length > 0));
+}

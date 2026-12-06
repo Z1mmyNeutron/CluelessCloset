@@ -1,0 +1,130 @@
+@page "/looks"
+@inject ClosetApi Api
+@inject NavigationManager Navigation
+
+@* The lookbook: every saved outfit, browsable like a "shop the look" page. *@
+
+<PageTitle>Lookbook · Clueless Closet</PageTitle>
+
+<nav class="breadcrumb">
+    <a href="">Home</a> <span>/</span> <span>Lookbook</span>
+</nav>
+
+<div class="listing-head">
+    <h1>The Lookbook</h1>
+    <p class="section-sub">Every look you've put together. Tap one to shop it again.</p>
+</div>
+
+<ErrorBanner Message="@error" />
+
+@if (outfits is null)
+{
+    <p class="loading">Loading looks…</p>
+}
+else if (outfits.Count == 0)
+{
+    <div class="empty-state">
+        <Icon Name="sparkle" Size="48" />
+        <h2>No looks yet</h2>
+        <p>Add a few pieces to your bag and save them as your first look.</p>
+        <a class="btn btn-primary" href="shop">Start styling</a>
+    </div>
+}
+else
+{
+    <div class="results-toolbar">
+        <div class="chip-select">
+            <a class="chip @(Occasion == null && !Favorites ? "active" : "")" href="looks">All</a>
+            <a class="chip @(Favorites ? "active" : "")" href="@Url(favorites: !Favorites)">
+                <Icon Name="heart" Size="14" Filled="Favorites" /> Favorites
+            </a>
+            @foreach (var occasion in occasions)
+            {
+                var on = string.Equals(Occasion, occasion, StringComparison.OrdinalIgnoreCase);
+                <a class="chip @(on ? "active" : "")" href="@Url(occasion: on ? "" : occasion)">@occasion</a>
+            }
+        </div>
+        <label>
+            Sort by
+            <select value="@(Sort ?? "newest")" @onchange="ChangeSort">
+                <option value="newest">Newest</option>
+                <option value="recent">Recently worn</option>
+                <option value="most-worn">Most worn</option>
+                <option value="least-worn">Least worn</option>
+                <option value="name">Name A–Z</option>
+            </select>
+        </label>
+    </div>
+
+    @if (filtered.Count == 0)
+    {
+        <div class="empty-state small">
+            <p>No looks match.</p>
+            <a class="btn btn-outline" href="looks">Show all looks</a>
+        </div>
+    }
+    else
+    {
+        <div class="look-grid">
+            @foreach (var outfit in filtered)
+            {
+                <LookCard @key="outfit.Id" Outfit="outfit" />
+            }
+        </div>
+    }
+}
+
+@code {
+    [SupplyParameterFromQuery] public string? Occasion { get; set; }
+    [SupplyParameterFromQuery] public bool Favorites { get; set; }
+    [SupplyParameterFromQuery] public string? Sort { get; set; }
+
+    private List<Outfit>? outfits;
+    private List<Outfit> filtered = new();
+    private List<string> occasions = new();
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            outfits = await Api.GetOutfitsAsync();
+            occasions = outfits.Select(o => o.Occasion.Trim()).Where(o => o.Length > 0)
+                .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(o => o).ToList();
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+            outfits = new();
+        }
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (outfits is null) return;
+        IEnumerable<Outfit> query = outfits;
+        if (Occasion != null) query = query.Where(o => string.Equals(o.Occasion.Trim(), Occasion, StringComparison.OrdinalIgnoreCase));
+        if (Favorites) query = query.Where(o => o.IsFavorite);
+
+        query = Sort switch
+        {
+            "recent" => query.OrderByDescending(o => WardrobeStats.LastWorn(o) ?? DateTime.MinValue),
+            "most-worn" => query.OrderByDescending(o => o.Wears.Count),
+            "least-worn" => query.OrderBy(o => o.Wears.Count),
+            "name" => query.OrderBy(o => o.Name),
+            _ => query.OrderByDescending(o => o.CreatedAt),
+        };
+        filtered = query.ToList();
+    }
+
+    private string Url(string? occasion = null, bool? favorites = null, string? sort = null) =>
+        Navigation.GetUriWithQueryParameters("looks", new Dictionary<string, object?>
+        {
+            ["occasion"] = occasion is null ? Occasion : occasion == "" ? null : occasion,
+            ["favorites"] = (favorites ?? Favorites) ? true : null,
+            ["sort"] = sort is null ? Sort : sort == "" ? null : sort,
+        });
+
+    private void ChangeSort(ChangeEventArgs e) =>
+        Navigation.NavigateTo(Url(sort: e.Value?.ToString() is "newest" or null ? "" : e.Value.ToString()));
+}

@@ -1,87 +1,117 @@
 @page "/brands"
-@rendermode InteractiveServer
-@inject IHttpClientFactory HttpClientFactory
-@inject NavigationManager Navigation
+@inject ClosetApi Api
 
-<h1>Brands</h1>
+@* Designers A–Z, like a shop's brand directory. *@
 
-@if (!string.IsNullOrEmpty(ErrorMessage))
+<PageTitle>Designers · Clueless Closet</PageTitle>
+
+<nav class="breadcrumb">
+    <a href="">Home</a> <span>/</span> <span>Designers</span>
+</nav>
+
+<div class="listing-head">
+    <h1>Designers A–Z</h1>
+    <p class="section-sub">The labels in your closet.</p>
+</div>
+
+<ErrorBanner Message="@error" />
+
+<form class="inline-form" @onsubmit="AddBrand" @onsubmit:preventDefault>
+    <input @bind="newBrand" placeholder="Add a designer, e.g. Zara" aria-label="New designer name" />
+    <button type="submit" class="btn btn-primary">Add designer</button>
+</form>
+
+@if (brands is null)
 {
-    <div id="error">@ErrorMessage</div>
+    <p class="loading">Loading…</p>
+}
+else if (brands.Count == 0)
+{
+    <div class="empty-state small"><p>No designers yet.</p></div>
+}
+else
+{
+    <div class="brand-directory">
+        @foreach (var letter in brands.GroupBy(b => char.ToUpperInvariant(b.Name.FirstOrDefault(' '))).OrderBy(g => g.Key))
+        {
+            <div class="brand-letter">
+                <h2>@letter.Key</h2>
+                <ul>
+                    @foreach (var brand in letter.OrderBy(b => b.Name))
+                    {
+                        var count = itemCounts.GetValueOrDefault(brand.Id);
+                        <li @key="brand.Id">
+                            <a href="shop?brand=@brand.Id">@brand.Name</a>
+                            <small>@count @(count == 1 ? "piece" : "pieces")</small>
+                            <button class="btn-link danger" @onclick="() => Delete(brand)"
+                                    title="Delete designer (pieces are kept, just un-branded)">
+                                @(confirmDeleteId == brand.Id ? "Confirm delete?" : "Delete")
+                            </button>
+                        </li>
+                    }
+                </ul>
+            </div>
+        }
+    </div>
 }
 
-<div class="panel">
-    <h2>Add Brand</h2>
-    <EditForm Model="NewBrand" OnValidSubmit="HandleAddBrand" FormName="brand-form">
-        <InputText @bind-Value="NewBrand.Name" placeholder="Brand name" />
-        <button type="submit">Add Brand</button>
-    </EditForm>
-</div>
-
-<div class="panel">
-    <h2>Existing Brands</h2>
-    @if (BrandList is null)
-    {
-        <p>Loading...</p>
-    }
-    else if (BrandList.Count == 0)
-    {
-        <p>No brands yet.</p>
-    }
-    else
-    {
-        <ul id="brand-list">
-            @foreach (var brand in BrandList)
-            {
-                <li>@brand.Name</li>
-            }
-        </ul>
-    }
-</div>
-
 @code {
-    private HttpClient Http = default!;
-    private List<Brand>? BrandList;
-    private Brand NewBrand = new();
-    private string? ErrorMessage;
+    private List<Brand>? brands;
+    private Dictionary<int, int> itemCounts = new();
+    private string newBrand = string.Empty;
+    private int? confirmDeleteId;
+    private string? error;
 
-    protected override async Task OnInitializedAsync()
-    {
-        Http = HttpClientFactory.CreateClient();
-        Http.BaseAddress = new Uri(Navigation.BaseUri);
-        await LoadBrands();
-    }
+    protected override async Task OnInitializedAsync() => await Load();
 
-    private async Task LoadBrands()
+    private async Task Load()
     {
         try
         {
-            BrandList = await Http.GetFromJsonAsync<List<Brand>>("api/Brands") ?? new();
+            var brandsTask = Api.GetBrandsAsync();
+            var itemsTask = Api.GetItemsAsync();
+            brands = (await brandsTask).Where(b => !string.IsNullOrWhiteSpace(b.Name)).ToList();
+            itemCounts = (await itemsTask).Where(i => i.BrandId != null)
+                .GroupBy(i => i.BrandId!.Value).ToDictionary(g => g.Key, g => g.Count());
         }
         catch (Exception ex)
         {
-            ErrorMessage = ex.Message;
-            BrandList = new();
+            error = ex.Message;
+            brands = new();
         }
     }
 
-    private async Task HandleAddBrand()
+    private async Task AddBrand()
     {
-        ErrorMessage = null;
+        error = null;
+        if (string.IsNullOrWhiteSpace(newBrand)) return;
+        if (brands?.Any(b => string.Equals(b.Name, newBrand.Trim(), StringComparison.OrdinalIgnoreCase)) == true)
+        {
+            error = $"“{newBrand.Trim()}” is already in your designers.";
+            return;
+        }
         try
         {
-            var response = await Http.PostAsJsonAsync("api/Brands", NewBrand);
-            if (!response.IsSuccessStatusCode)
-            {
-                throw new Exception($"Failed to add brand: {response.StatusCode}");
-            }
+            await Api.CreateBrandAsync(newBrand);
+            newBrand = string.Empty;
+            await Load();
+        }
+        catch (Exception ex) { error = ex.Message; }
+    }
 
-            NewBrand = new Brand();
-            await LoadBrands();
-        }
-        catch (Exception ex)
+    private async Task Delete(Brand brand)
+    {
+        if (confirmDeleteId != brand.Id)
         {
-            ErrorMessage = ex.Message;
+            confirmDeleteId = brand.Id;
+            return;
         }
+        try
+        {
+            await Api.DeleteBrandAsync(brand.Id);
+            confirmDeleteId = null;
+            await Load();
+        }
+        catch (Exception ex) { error = ex.Message; }
     }
 }

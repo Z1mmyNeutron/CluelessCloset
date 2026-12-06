@@ -1,0 +1,284 @@
+@page "/looks/{Id:int}"
+@inject ClosetApi Api
+@inject LookBag Bag
+@inject NavigationManager Navigation
+
+@* One saved look: "shop the look" items, wear it again, and its wear history. *@
+
+<PageTitle>@(outfit?.Name ?? "Look") · Clueless Closet</PageTitle>
+
+<ErrorBanner Message="@error" />
+
+@if (outfit is null)
+{
+    @if (error is null) { <p class="loading">Loading…</p> }
+}
+else
+{
+    @if (Saved || Updated)
+    {
+        <div class="success-banner confirmation">
+            <Icon Name="check" Size="20" />
+            <div>
+                <strong>@(Updated ? "Look updated!" : "Look saved!")</strong>
+                <span>
+                    @if (Updated)
+                    {
+                        @($"Your changes to “{outfit.Name}” are saved. Its wear history is unchanged.")
+                    }
+                    else
+                    {
+                        @($"“{outfit.Name}” is in your lookbook{(outfit.Wears.Count > 0 ? " and logged as worn" : "")}.")
+                    }
+                </span>
+            </div>
+            <a href="looks">View lookbook</a>
+        </div>
+    }
+
+    <nav class="breadcrumb">
+        <a href="">Home</a> <span>/</span> <a href="looks">Lookbook</a> <span>/</span> <span>@outfit.Name</span>
+    </nav>
+
+    <div class="pdp">
+        <div class="pdp-media">
+            <LookCollage Items="outfit.Items" PhotoUrl="@outfit.PhotoUrl" Name="@outfit.Name" PreferPhoto="showPhoto" Class="collage-large" />
+            <div class="media-tabs">
+                @if (!string.IsNullOrEmpty(outfit.PhotoUrl) && outfit.Items.Count > 0)
+                {
+                    <button class="chip @(showPhoto ? "" : "active")" @onclick="() => showPhoto = false">Flat lay</button>
+                    <button class="chip @(showPhoto ? "active" : "")" @onclick="() => showPhoto = true">On me</button>
+                }
+                <label class="chip upload-chip">
+                    <Icon Name="camera" Size="14" />
+                    @(uploading ? "Uploading…" : string.IsNullOrEmpty(outfit.PhotoUrl) ? "Add a photo of you in it" : "Change photo")
+                    <InputFile OnChange="UploadPhoto" accept=".jpg,.jpeg,.png,.webp,.avif,image/*" />
+                </label>
+            </div>
+        </div>
+
+        <div class="pdp-info">
+            <span class="product-brand">
+                @(outfit.IsLegacy ? "Classic outfit" : $"{outfit.Items.Count} {(outfit.Items.Count == 1 ? "piece" : "pieces")}")
+                @if (!string.IsNullOrEmpty(outfit.Occasion)) { <span> · @outfit.Occasion</span> }
+            </span>
+            <h1>@outfit.Name</h1>
+            @if (!string.IsNullOrEmpty(outfit.Notes))
+            {
+                <p class="pdp-notes">@outfit.Notes</p>
+            }
+
+            <div class="wear-box">
+                <label class="field">
+                    <span>Wearing it again?</span>
+                    <input type="date" @bind="wearDate" />
+                </label>
+                <button class="btn btn-primary btn-lg" @onclick="LogWear" disabled="@busy">
+                    <Icon Name="calendar" Size="18" /> @(wearDate == DateTime.Today ? "Wear it today" : "Log wear")
+                </button>
+            </div>
+
+            <div class="pdp-actions">
+                @if (!outfit.IsLegacy)
+                {
+                    <button class="btn btn-outline" @onclick="EditInBag"><Icon Name="edit" Size="16" /> Edit look</button>
+                    <button class="btn btn-outline" @onclick="AddAllToBag"><Icon Name="bag" Size="16" /> Restyle from this</button>
+                }
+                <button class="btn btn-icon @(outfit.IsFavorite ? "on" : "")" @onclick="ToggleFavorite"
+                        title="@(outfit.IsFavorite ? "Remove from favorites" : "Add to favorites")">
+                    <Icon Name="heart" Filled="outfit.IsFavorite" />
+                </button>
+            </div>
+
+            <dl class="pdp-stats">
+                <div><dt>Times worn</dt><dd>@outfit.Wears.Count</dd></div>
+                <div><dt>Last worn</dt><dd>@(WardrobeStats.LastWorn(outfit) is DateTime d ? WardrobeStats.Ago(d) : "Never")</dd></div>
+                <div><dt>Created</dt><dd>@outfit.CreatedAt.ToString("MMM d, yyyy")</dd></div>
+            </dl>
+
+            @if (outfit.IsLegacy)
+            {
+                @* Outfits saved before the wardrobe existed: show the text description. *@
+                <div class="legacy-pieces">
+                    <h3>The pieces</h3>
+                    <ul>
+                        @if (outfit.Brand != null) { <li><span>Brand</span>@outfit.Brand.Name</li> }
+                        @if (outfit.Top.Length > 0) { <li><span>Top</span>@outfit.Top</li> }
+                        @if (outfit.Bottom.Length > 0) { <li><span>Bottom</span>@outfit.Bottom</li> }
+                        @if (outfit.Shoes.Length > 0) { <li><span>Shoes</span>@outfit.Shoes</li> }
+                        @if (outfit.Accessories.Length > 0) { <li><span>Accessories</span>@outfit.Accessories</li> }
+                    </ul>
+                    <p class="section-sub">This outfit was saved before your closet had pieces. Add the pieces to your closet, then build it again as a look.</p>
+                </div>
+            }
+
+            <button class="btn-link danger" @onclick="Delete">
+                <Icon Name="trash" Size="16" />
+                @(confirmDelete ? "Click again to permanently delete this look" : "Delete this look")
+            </button>
+        </div>
+    </div>
+
+    @if (outfit.Items.Count > 0)
+    {
+        <section class="section">
+            <div class="section-head"><h2>Shop the look</h2></div>
+            <div class="product-grid">
+                @foreach (var item in outfit.Items.OrderBy(i => ClothingCategories.SortOrder(i.Category)))
+                {
+                    <ProductCard @key="item.Id" Item="item" />
+                }
+            </div>
+        </section>
+    }
+
+    <section class="section">
+        <div class="section-head"><h2>Wear history</h2></div>
+        @if (outfit.Wears.Count == 0)
+        {
+            <p class="section-sub">Not worn yet. Log a wear above when you put it on.</p>
+        }
+        else
+        {
+            <ul class="timeline">
+                @foreach (var wear in outfit.Wears.OrderByDescending(w => w.WornOn))
+                {
+                    <li @key="wear.Id">
+                        <span class="timeline-dot"></span>
+                        <span class="timeline-date">@wear.WornOn.ToString("dddd, MMMM d, yyyy")</span>
+                        <span class="timeline-ago">@WardrobeStats.Ago(wear.WornOn)</span>
+                        <button class="btn-link" @onclick="() => DeleteWear(wear.Id)" title="Remove this entry">Remove</button>
+                    </li>
+                }
+            </ul>
+        }
+    </section>
+}
+
+@code {
+    [Parameter] public int Id { get; set; }
+    [SupplyParameterFromQuery] public bool Saved { get; set; }    // just created from the bag
+    [SupplyParameterFromQuery] public bool Updated { get; set; }  // just edited from the bag
+
+    private Outfit? outfit;
+    private DateTime wearDate = DateTime.Today;
+    private bool showPhoto;
+    private bool busy;
+    private bool uploading;
+    private bool confirmDelete;
+    private string? error;
+
+    protected override async Task OnParametersSetAsync() => await Load();
+
+    private async Task Load()
+    {
+        try
+        {
+            outfit = await Api.GetOutfitAsync(Id);
+            // Old text-only outfits only have a photo, so show it straight away.
+            showPhoto = outfit.Items.Count == 0;
+        }
+        catch (ClosetApiException ex) when (ex.Message.Contains("404"))
+        {
+            error = "This look isn't in your lookbook any more.";
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+    }
+
+    private async Task LogWear()
+    {
+        busy = true;
+        error = null;
+        try
+        {
+            await Api.AddWearAsync(Id, new WearRequest { WornOn = wearDate });
+            await Load();
+        }
+        catch (Exception ex) { error = ex.Message; }
+        finally { busy = false; }
+    }
+
+    private async Task DeleteWear(int wearId)
+    {
+        try
+        {
+            await Api.DeleteWearAsync(wearId);
+            await Load();
+        }
+        catch (Exception ex) { error = ex.Message; }
+    }
+
+    private async Task ToggleFavorite()
+    {
+        if (outfit is null) return;
+        outfit.IsFavorite = !outfit.IsFavorite;
+        try { await Api.SetOutfitFavoriteAsync(outfit.Id, outfit.IsFavorite); }
+        catch (Exception ex) { outfit.IsFavorite = !outfit.IsFavorite; error = ex.Message; }
+    }
+
+    private async Task UploadPhoto(InputFileChangeEventArgs e)
+    {
+        uploading = true;
+        error = null;
+        try
+        {
+            IBrowserFile file = e.File;
+            try { file = await e.File.RequestImageFileAsync("image/jpeg", 1200, 1600); }
+            catch { /* browser can't resize this format; upload the original */ }
+
+            await Api.UploadOutfitPhotoAsync(Id, file.ContentType == "image/jpeg" && file != e.File
+                ? new RenamedFile(file, Path.ChangeExtension(e.File.Name, ".jpg"))
+                : file);
+            await Load();
+            showPhoto = true;
+        }
+        catch (Exception ex) { error = ex.Message; }
+        finally { uploading = false; }
+    }
+
+    /// <summary>Load this look into the bag; saving there updates this look.</summary>
+    private void EditInBag()
+    {
+        if (outfit is null) return;
+        Bag.LoadForEditing(outfit);
+        Navigation.NavigateTo("bag");
+    }
+
+    /// <summary>Start a brand-new look from this one's pieces.</summary>
+    private void AddAllToBag()
+    {
+        if (outfit is null) return;
+        Bag.Clear();
+        Bag.Restore(outfit.Items);
+        Navigation.NavigateTo("bag");
+    }
+
+    private async Task Delete()
+    {
+        if (!confirmDelete)
+        {
+            confirmDelete = true;
+            return;
+        }
+        try
+        {
+            await Api.DeleteOutfitAsync(Id);
+            Navigation.NavigateTo("looks");
+        }
+        catch (Exception ex) { error = ex.Message; }
+    }
+
+    /// <summary>The resized photo keeps its original name (e.g. .png); give it a .jpg name.</summary>
+    private sealed class RenamedFile(IBrowserFile inner, string name) : IBrowserFile
+    {
+        public string Name => name;
+        public DateTimeOffset LastModified => inner.LastModified;
+        public long Size => inner.Size;
+        public string ContentType => inner.ContentType;
+        public Stream OpenReadStream(long maxAllowedSize = 512000, CancellationToken cancellationToken = default) =>
+            inner.OpenReadStream(maxAllowedSize, cancellationToken);
+    }
+}

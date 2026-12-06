@@ -1,0 +1,215 @@
+@page "/bag"
+@implements IDisposable
+@inject LookBag Bag
+@inject ClosetApi Api
+@inject NavigationManager Navigation
+
+@* The "shopping bag" / checkout: review the pieces you picked, name the look, save it. *@
+
+<PageTitle>Your look · Clueless Closet</PageTitle>
+
+<nav class="breadcrumb">
+    <a href="">Home</a> <span>/</span> <span>Your look</span>
+</nav>
+
+<div class="listing-head">
+    <h1>@(Bag.EditingOutfitId != null ? $"Editing “{Bag.Name}”" : "Your look")</h1>
+    @if (Bag.Count > 0)
+    {
+        <p class="section-sub">@Bag.Count @(Bag.Count == 1 ? "piece" : "pieces") · <a href="shop">continue shopping</a></p>
+    }
+</div>
+
+<ErrorBanner Message="@error" />
+
+@if (Bag.Count == 0)
+{
+    <div class="empty-state">
+        <Icon Name="bag" Size="48" />
+        <h2>Your look is empty</h2>
+        <p>Browse your closet and tap <strong>Add to look</strong> on the pieces you want to wear together.</p>
+        <a class="btn btn-primary" href="shop">Start shopping</a>
+        @if (Bag.EditingOutfitId != null)
+        {
+            <button class="btn btn-outline" @onclick="Bag.Clear">Cancel editing</button>
+        }
+    </div>
+}
+else
+{
+    <div class="checkout">
+        <section class="bag-lines">
+            @foreach (var item in Bag.Sorted())
+            {
+                <div class="bag-line" @key="item.Id">
+                    <a href="item/@item.Id"><ItemImage PhotoUrl="@item.PhotoUrl" Alt="@item.Name" Category="@item.Category" /></a>
+                    <div class="bag-line-info">
+                        <span class="product-brand">@(item.Brand?.Name ?? "My closet")</span>
+                        <a class="product-name" href="item/@item.Id">@item.Name</a>
+                        <span class="product-meta">@item.Category@(string.IsNullOrEmpty(item.Color) ? "" : $" · {item.Color}")</span>
+                    </div>
+                    <button class="btn-link" @onclick="() => Bag.Remove(item.Id)">Remove</button>
+                </div>
+            }
+
+            @if (suggestions.Count > 0)
+            {
+                <div class="complete-look">
+                    <h3>Complete your look</h3>
+                    <p class="section-sub">Missing @string.Join(", ", missingCategories.Select(c => c.ToLower()))?</p>
+                    <div class="product-grid small">
+                        @foreach (var s in suggestions)
+                        {
+                            <ProductCard @key="s.Id" Item="s" />
+                        }
+                    </div>
+                </div>
+            }
+        </section>
+
+        <aside class="order-summary">
+            <h2>Look summary</h2>
+            <LookCollage Items="Bag.Items" Name="Your look" Class="summary-collage" />
+
+            <ul class="summary-lines">
+                @foreach (var group in Bag.Sorted().GroupBy(i => i.Category))
+                {
+                    <li><span>@group.Key</span><span>@group.Count()</span></li>
+                }
+                <li class="total"><span>Total pieces</span><span>@Bag.Count</span></li>
+            </ul>
+
+            <label class="field">
+                <span>Name this look</span>
+                <input @bind="Bag.Name" @bind:event="oninput" placeholder="e.g. Brunch in the city" />
+            </label>
+            <label class="field">
+                <span>Occasion</span>
+                <input @bind="Bag.Occasion" list="occasions" placeholder="Work, date night, weekend…" />
+                <datalist id="occasions">
+                    @foreach (var o in Occasions) { <option value="@o" /> }
+                </datalist>
+            </label>
+            <label class="field">
+                <span>Notes</span>
+                <textarea @bind="Bag.Notes" rows="2" placeholder="Tuck the top, roll the sleeves…"></textarea>
+            </label>
+
+            @if (Bag.EditingOutfitId == null)
+            {
+                <label class="toggle">
+                    <input type="checkbox" @bind="wearing" />
+                    <span>I'm wearing this</span>
+                </label>
+                @if (wearing)
+                {
+                    <label class="field">
+                        <span>Worn on</span>
+                        <input type="date" @bind="wornOn" />
+                    </label>
+                }
+            }
+
+            <button class="btn btn-primary btn-block btn-lg" disabled="@saving" @onclick="Checkout">
+                @(saving ? "Saving…" : Bag.EditingOutfitId != null ? "Update look" : "Save look")
+            </button>
+            <button class="btn-link" @onclick="Bag.Clear">
+                @(Bag.EditingOutfitId != null ? "Cancel editing" : "Empty bag")
+            </button>
+        </aside>
+    </div>
+}
+
+@code {
+    private static readonly string[] Occasions =
+        ["Everyday", "Work", "Weekend", "Date night", "Party", "Brunch", "Travel", "Formal", "Gym", "Vacation"];
+
+    // "Complete your look" suggests pieces for these when the bag has none of them.
+    private static readonly string[] CoreCategories =
+        [ClothingCategories.Shoes, ClothingCategories.Bags, ClothingCategories.Accessories, ClothingCategories.Jewelry];
+
+    private List<ClothingItem> allItems = new();
+    private List<string> missingCategories = new();
+    private List<ClothingItem> suggestions = new();
+    private bool wearing = true;
+    private DateTime wornOn = DateTime.Today;
+    private bool saving;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Bag.Changed += OnBagChanged;
+        try
+        {
+            allItems = await Api.GetItemsAsync();
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+        UpdateSuggestions();
+    }
+
+    private void UpdateSuggestions()
+    {
+        // Wearing a dress counts as having tops + bottoms covered, so only suggest
+        // the finishing touches that are missing.
+        missingCategories = CoreCategories.Where(c => Bag.Items.All(i => i.Category != c))
+            .Where(c => allItems.Any(i => i.Category == c)).ToList();
+        suggestions = missingCategories
+            .SelectMany(c => allItems.Where(i => i.Category == c && !Bag.Contains(i.Id))
+                .OrderByDescending(i => i.IsFavorite).ThenBy(_ => Random.Shared.Next()).Take(2))
+            .Take(4)
+            .ToList();
+    }
+
+    private async Task Checkout()
+    {
+        error = null;
+        if (string.IsNullOrWhiteSpace(Bag.Name))
+        {
+            error = "Give your look a name first.";
+            return;
+        }
+
+        saving = true;
+        try
+        {
+            var request = new OutfitRequest
+            {
+                Name = Bag.Name,
+                Occasion = Bag.Occasion,
+                Notes = Bag.Notes,
+                ItemIds = Bag.Items.Select(i => i.Id).ToList(),
+            };
+
+            string destination;
+            if (Bag.EditingOutfitId is int editingId)
+            {
+                // Keep the favorite flag the look already had.
+                request.IsFavorite = (await Api.GetOutfitAsync(editingId)).IsFavorite;
+                await Api.UpdateOutfitAsync(editingId, request);
+                destination = $"looks/{editingId}?updated=true";
+            }
+            else
+            {
+                request.WornOn = wearing ? wornOn : null;
+                destination = $"looks/{(await Api.CreateOutfitAsync(request)).Id}?saved=true";
+            }
+
+            Bag.Clear();
+            Navigation.NavigateTo(destination);
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+    private void OnBagChanged() => InvokeAsync(() => { UpdateSuggestions(); StateHasChanged(); });
+    public void Dispose() => Bag.Changed -= OnBagChanged;
+}
