@@ -19,6 +19,7 @@ See [CHANGELOG.md](CHANGELOG.md) for a detailed history of every change and why 
 | Product listing | Browse your whole wardrobe; filter by category, designer, colour, favorites; search; sort by newest, name or **most/least worn** | `/shop` |
 | Product page | One piece: big photo, wear stats, the looks it's in, "complete the look" suggestions, edit, delete | `/item/{id}` |
 | Sell an item | Upload a piece: photo (resized in the browser), name, category, colour, designer, notes | `/add` |
+| Bulk listing | Pick many photos at once; each becomes a card to name and categorise, then "Add all" | `/add/bulk` |
 | Add to bag | "Add to look" on any piece. A pop-up confirms it and the bag icon shows the count | any page |
 | Bag / checkout | Review the pieces, see a flat-lay preview, get suggestions for what's missing, name the look, "Save look" | `/bag` |
 | Shop the look | Every saved outfit as a collage; filter by occasion/favorites; sort by most/least/recently worn | `/looks` |

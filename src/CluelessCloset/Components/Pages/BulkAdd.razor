@@ -1,0 +1,373 @@
+@page "/add/bulk"
+@inject ClosetApi Api
+
+@* Add many pieces at once: pick a pile of photos, each becomes a draft card you fill in,
+   then "Add all" saves them one by one. Photos are shrunk in the browser right away and
+   kept in memory until saved, so nothing is written until you click "Add all". *@
+
+<PageTitle>Add many pieces · Clueless Closet</PageTitle>
+
+<nav class="breadcrumb">
+    <a href="">Home</a> <span>/</span> <a href="add">Add a piece</a> <span>/</span> <span>Add many</span>
+</nav>
+
+<div class="listing-head">
+    <h1>Add many pieces</h1>
+    <p class="section-sub">
+        Pick all your photos at once. Each one becomes a card: give it a name, check the category, and add them all.
+    </p>
+</div>
+
+<ErrorBanner Message="@error" />
+
+@if (savedCount > 0)
+{
+    <div class="success-banner">
+        <Icon Name="check" Size="18" />
+        <span><strong>@savedCount @(savedCount == 1 ? "piece" : "pieces")</strong> added to your closet.</span>
+        <a href="shop">See them</a>
+    </div>
+}
+
+<label class="photo-drop bulk-drop @(reading ? "busy" : "")">
+    <span class="photo-drop-hint">
+        <Icon Name="camera" Size="36" />
+        @if (reading)
+        {
+            <strong>Reading photos… @readDone of @readTotal</strong>
+        }
+        else
+        {
+            <strong>@(rows.Count == 0 ? "Choose photos" : "Add more photos")</strong>
+            <small>Select as many as you like (up to @MaxFilesPerPick at a time) · JPG, PNG, WEBP or AVIF</small>
+        }
+    </span>
+    <InputFile OnChange="OnFilesSelected" multiple accept=".jpg,.jpeg,.png,.webp,.avif,image/*" disabled="@(reading || saving)" />
+</label>
+
+@if (skipped.Count > 0)
+{
+    <div class="error-banner">
+        <span>
+            Couldn't read @skipped.Count @(skipped.Count == 1 ? "photo" : "photos"): @string.Join(", ", skipped).
+            iPhone HEIC photos need to be JPG: set Settings → Camera → Formats → Most Compatible, or export them as JPG.
+        </span>
+    </div>
+}
+
+@if (rows.Count > 0)
+{
+    <fieldset class="bulk-defaults" disabled="@saving">
+        <legend class="field-label">Set for every card</legend>
+        <label class="field">
+            <span>Category</span>
+            <select @bind="defaultCategory">
+                @foreach (var category in ClothingCategories.All)
+                {
+                    <option value="@category">@category</option>
+                }
+            </select>
+        </label>
+        <label class="field">
+            <span>Designer / brand</span>
+            <select @bind="defaultBrandChoice">
+                <option value="0">No brand</option>
+                @foreach (var brand in brands)
+                {
+                    <option value="@brand.Id">@brand.Name</option>
+                }
+                <option value="-1">+ New brand…</option>
+            </select>
+        </label>
+        @if (defaultBrandChoice == -1)
+        {
+            <label class="field">
+                <span>New brand name</span>
+                <input @bind="newBrandName" placeholder="e.g. Reformation" />
+            </label>
+        }
+        <button type="button" class="btn btn-outline" @onclick="ApplyToAll">Apply to all @rows.Count</button>
+    </fieldset>
+
+    <fieldset class="bulk-grid" disabled="@saving">
+        @foreach (var row in rows)
+        {
+            <div class="bulk-card @(row.Error != null ? "has-error" : "")" @key="row.Key">
+                <div class="bulk-thumb">
+                    <img src="@row.ThumbnailUrl" alt="@row.FileName" />
+                    <button type="button" class="bulk-remove" title="Remove" aria-label="Remove @row.FileName"
+                            @onclick="() => Remove(row)">
+                        <Icon Name="close" Size="16" />
+                    </button>
+                    @if (row.ItemId != null)
+                    {
+                        <span class="bulk-status">Saved, photo pending</span>
+                    }
+                </div>
+                <div class="bulk-fields">
+                    <input @bind="row.Name" placeholder="Name, e.g. Silk camisole" aria-label="Name" />
+                    <select @bind="row.Category" aria-label="Category">
+                        @foreach (var category in ClothingCategories.All)
+                        {
+                            <option value="@category">@category</option>
+                        }
+                    </select>
+                    <input @bind="row.Color" placeholder="Colour" list="bulk-colors" aria-label="Colour" />
+                    <select @bind="row.BrandId" aria-label="Designer / brand">
+                        <option value="0">No brand</option>
+                        @foreach (var brand in brands)
+                        {
+                            <option value="@brand.Id">@brand.Name</option>
+                        }
+                    </select>
+                    <label class="toggle subtle">
+                        <input type="checkbox" @bind="row.IsFavorite" />
+                        <span>Favorite</span>
+                    </label>
+                    @if (row.Error != null)
+                    {
+                        <p class="bulk-error">@row.Error</p>
+                    }
+                </div>
+            </div>
+        }
+    </fieldset>
+
+    <datalist id="bulk-colors">
+        @foreach (var c in ItemForm.CommonColors) { <option value="@c" /> }
+    </datalist>
+
+    <div class="bulk-actions">
+        <span>
+            @if (saving)
+            {
+                <text>Adding @saveDone of @saveTotal…</text>
+            }
+            else
+            {
+                <text>@rows.Count @(rows.Count == 1 ? "piece" : "pieces") ready</text>
+            }
+        </span>
+        <button type="button" class="btn btn-link danger" @onclick="Clear" disabled="@saving">Clear all</button>
+        <button type="button" class="btn btn-primary" @onclick="SaveAll" disabled="@(saving || reading)">
+            @(saving ? "Adding…" : $"Add all {rows.Count} to closet")
+        </button>
+    </div>
+}
+
+@code {
+    private const int MaxFilesPerPick = 200;
+
+    private readonly List<Row> rows = new();
+    private readonly List<string> skipped = new();
+    private List<Brand> brands = new();
+
+    private string defaultCategory = ClothingCategories.Tops;
+    private int defaultBrandChoice;
+    private string newBrandName = string.Empty;
+
+    private bool reading, saving;
+    private int readDone, readTotal, saveDone, saveTotal, savedCount;
+    private string? error;
+    private int nextKey;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            brands = (await Api.GetBrandsAsync()).OrderBy(b => b.Name).ToList();
+        }
+        catch (Exception ex)
+        {
+            error = ex.Message;
+        }
+    }
+
+    private async Task OnFilesSelected(InputFileChangeEventArgs e)
+    {
+        error = null;
+        skipped.Clear();
+        if (e.FileCount > MaxFilesPerPick)
+        {
+            error = $"That's {e.FileCount} photos. Pick up to {MaxFilesPerPick} at a time, then add the rest.";
+            return;
+        }
+
+        var files = e.GetMultipleFiles(MaxFilesPerPick);
+        reading = true;
+        readDone = 0;
+        readTotal = files.Count;
+
+        // Read every file now: the browser only keeps them until the next pick.
+        foreach (var file in files)
+        {
+            try
+            {
+                var thumb = await ReadResizedAsync(file, 360, 480);
+                var full = await ReadResizedAsync(file, 1200, 1600);
+                rows.Add(new Row
+                {
+                    Key = nextKey++,
+                    FileName = file.Name,
+                    PhotoBytes = full,
+                    ThumbnailUrl = $"data:image/jpeg;base64,{Convert.ToBase64String(thumb)}",
+                    Name = NameFromFileName(file.Name),
+                    Category = defaultCategory,
+                    BrandId = defaultBrandChoice > 0 ? defaultBrandChoice : 0,
+                });
+            }
+            catch
+            {
+                // The browser couldn't decode it (usually HEIC).
+                skipped.Add(file.Name);
+            }
+            readDone++;
+            StateHasChanged();
+        }
+        reading = false;
+    }
+
+    /// <summary>Has the browser shrink the photo and convert it to JPEG, then reads the bytes.</summary>
+    private static async Task<byte[]> ReadResizedAsync(IBrowserFile file, int maxWidth, int maxHeight)
+    {
+        var resized = await file.RequestImageFileAsync("image/jpeg", maxWidth, maxHeight);
+        await using var stream = resized.OpenReadStream(PhotoStorage.MaxBytes);
+        using var memory = new MemoryStream();
+        await stream.CopyToAsync(memory);
+        return memory.ToArray();
+    }
+
+    /// <summary>
+    /// "black-silk_cami.jpg" → "Black silk cami". Camera names (IMG_1234, PXL_2026…, mostly digits)
+    /// give an empty name, since they say nothing about the piece.
+    /// </summary>
+    private static string NameFromFileName(string fileName)
+    {
+        var name = Path.GetFileNameWithoutExtension(fileName).Replace('_', ' ').Replace('-', ' ');
+        name = string.Join(' ', name.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        if (name.Length == 0) return string.Empty;
+
+        var lower = name.ToLowerInvariant();
+        string[] cameraPrefixes = ["img", "dsc", "dscn", "pxl", "photo", "image", "screenshot", "whatsapp", "mvimg", "dcim"];
+        var firstWord = lower.Split(' ')[0];
+        var digits = name.Count(char.IsDigit);
+        var letters = name.Count(char.IsLetter);
+        if (cameraPrefixes.Any(p => firstWord.StartsWith(p)) || digits >= letters) return string.Empty;
+
+        return char.ToUpperInvariant(name[0]) + name[1..];
+    }
+
+    private async Task ApplyToAll()
+    {
+        error = null;
+        if (defaultBrandChoice == -1)
+        {
+            if (string.IsNullOrWhiteSpace(newBrandName))
+            {
+                error = "Type the new brand's name first.";
+                return;
+            }
+            try
+            {
+                var brand = await Api.CreateBrandAsync(newBrandName);
+                brands = brands.Append(brand).OrderBy(b => b.Name).ToList();
+                defaultBrandChoice = brand.Id;
+                newBrandName = string.Empty;
+            }
+            catch (Exception ex)
+            {
+                error = ex.Message;
+                return;
+            }
+        }
+
+        foreach (var row in rows)
+        {
+            row.Category = defaultCategory;
+            row.BrandId = defaultBrandChoice;
+        }
+    }
+
+    private void Remove(Row row) => rows.Remove(row);
+
+    private void Clear()
+    {
+        rows.Clear();
+        skipped.Clear();
+        error = null;
+    }
+
+    private async Task SaveAll()
+    {
+        error = null;
+        foreach (var row in rows) row.Error = null;
+
+        var unnamed = rows.Where(r => string.IsNullOrWhiteSpace(r.Name)).ToList();
+        if (unnamed.Count > 0)
+        {
+            foreach (var row in unnamed) row.Error = "Give it a name.";
+            error = $"{unnamed.Count} {(unnamed.Count == 1 ? "piece needs" : "pieces need")} a name. They're marked in red.";
+            return;
+        }
+
+        saving = true;
+        saveDone = 0;
+        saveTotal = rows.Count;
+        var added = 0;
+
+        foreach (var row in rows.ToList())
+        {
+            try
+            {
+                // ItemId is set when an earlier try created the piece but the photo failed:
+                // only retry the photo then, so the piece isn't added twice.
+                if (row.ItemId == null)
+                {
+                    var item = await Api.CreateItemAsync(new ClothingItemRequest
+                    {
+                        Name = row.Name,
+                        Category = row.Category,
+                        Color = row.Color,
+                        BrandId = row.BrandId > 0 ? row.BrandId : null,
+                        IsFavorite = row.IsFavorite,
+                    });
+                    row.ItemId = item.Id;
+                }
+                await Api.UploadItemPhotoAsync(row.ItemId.Value, row.PhotoBytes, Path.ChangeExtension(row.FileName, ".jpg"), "image/jpeg");
+                rows.Remove(row);
+                added++;
+            }
+            catch (Exception ex)
+            {
+                row.Error = ex.Message;
+            }
+            saveDone++;
+            StateHasChanged();
+        }
+
+        saving = false;
+        savedCount += added;
+        if (rows.Count > 0)
+        {
+            error = $"{rows.Count} {(rows.Count == 1 ? "piece wasn't" : "pieces weren't")} added. Check the cards marked in red and try again.";
+        }
+    }
+
+    /// <summary>One photo waiting to become a piece.</summary>
+    private sealed class Row
+    {
+        public int Key { get; init; }
+        public string FileName { get; init; } = string.Empty;
+        public byte[] PhotoBytes { get; init; } = [];
+        public string ThumbnailUrl { get; init; } = string.Empty;
+
+        public string Name { get; set; } = string.Empty;
+        public string Category { get; set; } = ClothingCategories.Tops;
+        public string Color { get; set; } = string.Empty;
+        public int BrandId { get; set; }
+        public bool IsFavorite { get; set; }
+
+        public int? ItemId { get; set; }
+        public string? Error { get; set; }
+    }
+}

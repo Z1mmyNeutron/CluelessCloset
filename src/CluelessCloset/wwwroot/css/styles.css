@@ -665,6 +665,54 @@ input[type="checkbox"] { width: auto; accent-color: var(--color-primary-dark); }
 .photo-drop-hint { display: grid; justify-items: center; gap: var(--space-2xs); color: var(--color-primary-dark); text-align: center; padding: var(--space-md); }
 .photo-drop-hint small { color: var(--color-text-soft); }
 .photo-hint { font-size: var(--fs-small); color: var(--color-text-soft); text-align: center; margin: var(--space-xs) 0 0; }
+.add-many-hint { font-size: var(--fs-small); color: var(--color-text-soft); margin: 0 0 var(--space-md); }
+
+/* Bulk add (add many pieces) */
+.bulk-drop { aspect-ratio: auto; min-height: 160px; margin-bottom: var(--space-lg); }
+.bulk-drop.busy { cursor: wait; }
+.bulk-defaults {
+  display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-md);
+  margin: 0 0 var(--space-lg); padding: var(--space-md);
+  border: 1px solid var(--color-border); border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+.bulk-defaults legend { padding: 0 var(--space-2xs); }
+.bulk-defaults .field { min-width: 200px; }
+.bulk-grid {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: var(--space-md);
+  margin: 0; padding: 0; border: none; min-width: 0;
+}
+.bulk-card {
+  display: grid; align-content: start;
+  border: 1px solid var(--color-border); border-radius: var(--radius-md);
+  background: var(--color-surface); overflow: hidden;
+}
+.bulk-card.has-error { border-color: var(--color-error); box-shadow: 0 0 0 2px var(--color-error-bg); }
+.bulk-thumb { position: relative; aspect-ratio: var(--product-ratio); background: var(--color-surface-alt); }
+.bulk-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.bulk-remove {
+  position: absolute; top: var(--space-xs); right: var(--space-xs);
+  display: grid; place-items: center; width: 32px; height: 32px;
+  border: none; border-radius: 50%; cursor: pointer;
+  background: var(--color-surface); color: var(--color-text); box-shadow: var(--shadow-card);
+}
+.bulk-remove:hover { color: var(--color-error); }
+.bulk-status {
+  position: absolute; left: var(--space-xs); bottom: var(--space-xs);
+  padding: 0.2rem 0.6rem; border-radius: var(--radius-pill);
+  background: var(--color-surface); font-size: var(--fs-tiny); font-weight: 700;
+}
+.bulk-fields { display: grid; gap: var(--space-xs); padding: var(--space-sm); }
+.bulk-fields input:not([type="checkbox"]), .bulk-fields select { padding: 0.5rem 0.7rem; font-size: var(--fs-small); }
+.bulk-error { margin: 0; color: var(--color-error); font-size: var(--fs-small); font-weight: 600; }
+.bulk-actions {
+  position: sticky; bottom: 0; z-index: 5;
+  display: flex; align-items: center; gap: var(--space-md);
+  margin-top: var(--space-lg); padding: var(--space-sm) var(--space-md);
+  background: var(--color-surface); border: 1px solid var(--color-border);
+  border-radius: var(--radius-md); box-shadow: var(--shadow-card);
+}
+.bulk-actions > span { margin-right: auto; font-weight: 600; }
 
 /* ---- 11. Bag / checkout -------------------------------------------------- */
 .checkout { display: grid; grid-template-columns: 1fr 380px; gap: var(--space-xl); align-items: start; }

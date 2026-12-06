@@ -105,7 +105,8 @@
     [Parameter] public EventCallback<ItemFormResult> OnSave { get; set; }
     [Parameter] public RenderFragment? ChildContent { get; set; }
 
-    private static readonly string[] CommonColors =
+    /// <summary>Colour suggestions for the colour box (also used by the bulk add page).</summary>
+    public static readonly string[] CommonColors =
         ["Black", "White", "Cream", "Beige", "Camel", "Brown", "Grey", "Navy", "Blue", "Denim",
          "Green", "Olive", "Red", "Burgundy", "Pink", "Blush", "Purple", "Yellow", "Orange", "Gold", "Silver", "Multi"];
 

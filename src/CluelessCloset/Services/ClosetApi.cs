@@ -44,6 +44,13 @@ public class ClosetApi
 
     public Task<string> UploadItemPhotoAsync(int id, IBrowserFile file) => UploadPhotoAsync($"api/Items/{id}/photo", file);
 
+    /// <summary>Uploads a photo that is already in memory (used by the bulk add page).</summary>
+    public async Task<string> UploadItemPhotoAsync(int id, byte[] bytes, string fileName, string contentType)
+    {
+        await using var stream = new MemoryStream(bytes);
+        return await UploadPhotoAsync($"api/Items/{id}/photo", stream, fileName, contentType);
+    }
+
     // ---- Outfits ("looks") ------------------------------------------------------
     public Task<List<Outfit>> GetOutfitsAsync() => GetAsync<List<Outfit>>("api/Outfits");
     public Task<Outfit> GetOutfitAsync(int id) => GetAsync<Outfit>($"api/Outfits/{id}");
@@ -95,12 +102,17 @@ public class ClosetApi
 
     private async Task<string> UploadPhotoAsync(string url, IBrowserFile file)
     {
-        using var content = new MultipartFormDataContent();
         await using var stream = file.OpenReadStream(maxAllowedSize: PhotoStorage.MaxBytes);
+        return await UploadPhotoAsync(url, stream, file.Name, file.ContentType);
+    }
+
+    private async Task<string> UploadPhotoAsync(string url, Stream stream, string fileName, string? contentType)
+    {
+        using var content = new MultipartFormDataContent();
         var fileContent = new StreamContent(stream);
         fileContent.Headers.ContentType = new MediaTypeHeaderValue(
-            string.IsNullOrEmpty(file.ContentType) ? "application/octet-stream" : file.ContentType);
-        content.Add(fileContent, "file", file.Name);
+            string.IsNullOrEmpty(contentType) ? "application/octet-stream" : contentType);
+        content.Add(fileContent, "file", fileName);
 
         var response = await _http.PostAsync(url, content);
         await EnsureSuccess(response);

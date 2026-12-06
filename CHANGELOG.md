@@ -5,6 +5,26 @@ Each entry explains **what** changed, **why**, and anything you need to **do** a
 
 ---
 
+## 2026-12-05 — Add many pieces at once (`/add/bulk`)
+
+- **What:**
+  - New page **Add many pieces** (`/add/bulk`, linked from the menu and from *Add a piece*).
+    Pick many photos at once (up to 200 per pick, pick again to add more). Each photo becomes a
+    card with name, category, colour, brand and favorite. A "Set for every card" bar applies one
+    category/brand (or a new brand) to all cards. **Add all** saves them one by one and shows
+    progress; cards that fail stay on the page, marked in red, and can be retried without
+    creating duplicates.
+  - Names are pre-filled from the file name (`black-silk_cami.jpg` → "Black silk cami"); camera
+    names like `IMG_1234` are left blank, and every card needs a name before saving.
+  - Photos are shrunk in the browser (1200×1600 JPEG, like *Add a piece*) when picked. Files the
+    browser can't read (usually iPhone HEIC) are listed and skipped.
+  - `ClosetApi.UploadItemPhotoAsync` gained an overload that uploads bytes already in memory;
+    `ItemForm.CommonColors` is now public so both pages share the colour suggestions.
+- **Why:** adding a whole wardrobe one form at a time was too slow.
+- **Do:** nothing. No database changes.
+
+---
+
 ## 2026-12-05 — Storage moves from SQLite to MySQL (+ History tab fix)
 
 Looks, pieces, brands and wear history are now saved in a **MySQL** database (`clueless_closet`)
