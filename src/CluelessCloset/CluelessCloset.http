@@ -1,11 +1,76 @@
-@CluelessCloset_HostAddress = http://localhost:5014
+# Ready-made API requests. In Visual Studio, click "Send request" above any line starting with GET/POST/...
+@host = http://localhost:5014
 
-GET {{CluelessCloset_HostAddress}}/api/Outfits/with-brand
+### ---- Items (wardrobe pieces) ----
+
+GET {{host}}/api/Items
 Accept: application/json
 
 ###
 
-GET {{CluelessCloset_HostAddress}}/api/Brands
+GET {{host}}/api/Items/1
+Accept: application/json
+
+###
+
+# Looks this item appears in
+GET {{host}}/api/Items/1/outfits
+Accept: application/json
+
+###
+
+POST {{host}}/api/Items
+Content-Type: application/json
+
+{
+  "name": "Silk Camisole",
+  "category": "Tops",
+  "color": "Blush",
+  "notes": "",
+  "brandId": null,
+  "isFavorite": false
+}
+
+###
+
+PUT {{host}}/api/Items/1/favorite
+Content-Type: application/json
+
+true
+
+### ---- Outfits ("looks") ----
+
+GET {{host}}/api/Outfits
+Accept: application/json
+
+###
+
+# Save a look from item ids, and log it as worn today
+POST {{host}}/api/Outfits
+Content-Type: application/json
+
+{
+  "name": "Brunch in the city",
+  "occasion": "Weekend",
+  "notes": "",
+  "itemIds": [1, 2],
+  "wornOn": "2026-12-05"
+}
+
+###
+
+# Log another wear
+POST {{host}}/api/Outfits/1/wears
+Content-Type: application/json
+
+{
+  "wornOn": "2026-12-05",
+  "note": ""
+}
+
+### ---- Brands ----
+
+GET {{host}}/api/Brands
 Accept: application/json
 
 ###
